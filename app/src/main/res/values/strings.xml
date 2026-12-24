@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Sure MDM</string>
+    <string name="device_admin_label">Sure MDM Admin</string>
+    <string name="device_admin_description">Allows Suguna MDM to manage this device remotely for institutional use.</string>
+    <string name="notification_channel_name">MDM Service</string>
+    <string name="notification_title">Suguna MDM Active</string>
+    <string name="notification_text">Device is managed by institution</string>
+    <string name="launcher_label">Suguna Home</string>
+    <string name="accessibility_service_label">Suguna MDM Service</string>
+    <string name="accessibility_service_description">This service is used by the school to provide remote support via screen capture.</string>
+</resources>

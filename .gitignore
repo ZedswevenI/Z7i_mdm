@@ -1,0 +1,30 @@
+# Built outputs
+*.apk
+*.aab
+*.dex
+
+# Build directories
+build/
+app/build/
+.gradle/
+
+# Release output
+app/release/
+app/debug/
+
+# Local config — never commit
+local.properties
+keystore.properties
+*.jks
+*.keystore
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# macOS
+.DS_Store
+app/.DS_Store
+**/.DS_Store
