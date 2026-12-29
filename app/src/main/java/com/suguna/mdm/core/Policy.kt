@@ -20,7 +20,9 @@ data class Classroom(
     val volume: Int?,
     val brightness: Int?,
     val wallpaper: String?,
-    val schedule: Schedule?
+    val schedule: Schedule?,
+    /** Each student protects the tablet with a PIN of their own. */
+    val studentPin: Boolean = false
 )
 
 data class Exam(
@@ -74,7 +76,8 @@ data class Policy(
                     volume = c.intOrNull("volume"),
                     brightness = c.intOrNull("brightness"),
                     wallpaper = if (c.isNull("wallpaper")) null else c.getString("wallpaper"),
-                    schedule = c.optJSONObject("schedule")?.let(::schedule)
+                    schedule = c.optJSONObject("schedule")?.let(::schedule),
+                    studentPin = c.optBoolean("studentPin", false)
                 ),
                 exams = content.getJSONArray("exams").objects().map(::exam),
                 releases = content.getJSONArray("releases").objects().map {

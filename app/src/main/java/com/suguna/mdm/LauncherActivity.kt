@@ -19,6 +19,7 @@ import android.util.Log
 import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -36,6 +37,7 @@ import com.suguna.mdm.sync.ExamStart
 import com.suguna.mdm.sync.Mdm
 import com.suguna.mdm.sync.UiState
 import com.suguna.mdm.ui.DisplayActivity
+import com.suguna.mdm.ui.PinActivity
 import com.suguna.mdm.ui.TabletActivity
 import com.suguna.mdm.ui.WifiConnectActivity
 import com.suguna.mdm.ui.addRow
@@ -96,6 +98,7 @@ class LauncherActivity : AppCompatActivity() {
         registerReceiver(ticker, IntentFilter(Intent.ACTION_TIME_TICK).apply { addAction(Intent.ACTION_BATTERY_CHANGED) })
         showTime()
         mdm.reconcile()
+        askForPin(mdm.state.value)
         views.root.post(::matchKiosk)
         returnToExam()
     }
@@ -118,13 +121,23 @@ class LauncherActivity : AppCompatActivity() {
 
     // ── What is on the screen ───────────────────────────────────────────────
 
+    /** Nothing of the student is visible until the PIN screen has been passed. */
+    private fun askForPin(state: UiState): Boolean {
+        val locked = mdm.pin.isLocked(state)
+        views.root.isInvisible = locked
+        if (locked) startActivity(Intent(this, PinActivity::class.java))
+        return locked
+    }
+
     private fun show(state: UiState) {
+        if (askForPin(state)) return
         views.connection.text = getString(if (state.syncing) R.string.syncing else if (state.online) R.string.online else R.string.offline)
         // On a phone the Wi-Fi symbol says the same, and the name needs the room
         views.connection.isVisible = resources.getBoolean(R.bool.wide)
         views.wifi.contentDescription = getString(R.string.wifi_spoken, views.connection.text)
         views.wifi.setImageResource(if (state.online) R.drawable.ic_wifi else R.drawable.ic_offline)
         views.student.text = state.policy?.student?.name
+        showTime()
         val exam = state.decision.exam
         if (preparing != null && preparing != exam?.id) preparing = null
         views.root.post(::matchKiosk)
@@ -282,6 +295,9 @@ class LauncherActivity : AppCompatActivity() {
         views.clock.text = DateFormat.getTimeFormat(this).format(now)
         views.date.text = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"), now)
         val level = getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
+        val charge = mdm.chargeReminder()
+        views.charge.isVisible = charge != null
+        charge?.let { r -> mdm.chargeText(r).let { (title, body) -> views.chargeTitle.text = title; views.chargeBody.text = body } }
         views.battery.text = getString(R.string.battery, level)
         views.battery.contentDescription = getString(R.string.battery_spoken, level)
     }

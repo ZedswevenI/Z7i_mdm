@@ -105,6 +105,13 @@ class EndToEndTest {
         staff("command", "deviceId" to id, "type" to "LOCK_SCREEN")
         until("command answered") { true.takeIf { staff("state", "deviceId" to id).optString("lastCommand") == "LOCK_SCREEN SUCCESS" } }
 
+        // The student's PIN: asked for by the school's policy, deleted by staff
+        assertTrue(mdm.pin.isLocked(mdm.state.value))
+        mdm.pin.create("4917", store.policy!!) {}
+        until("PIN set") { true.takeIf { !mdm.pin.isLocked(mdm.state.value) } }
+        staff("command", "deviceId" to id, "type" to "RESET_STUDENT_PIN")
+        until("PIN deleted") { true.takeIf { mdm.pin.isLocked(mdm.state.value) && !mdm.pin.hasPin(store.policy) } }
+
         // Lock and unlock
         staff("lock", "deviceId" to id); mode(mdm, Mode.LOCKED)
         assertFalse(open("com.example.learn"))

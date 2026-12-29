@@ -34,6 +34,13 @@ class DisplayTest {
         assertEquals(AppCompatDelegate.MODE_NIGHT_YES, AppCompatDelegate.getDefaultNightMode())
     }
 
+    @Test fun `colours follow when a student switches back and forth`() {
+        fun ok() = Robolectric.buildActivity(DisplayActivity::class.java).setup().get().let { androidx.appcompat.content.res.AppCompatResources.getColorStateList(it, R.color.key_ok).getColorForState(intArrayOf(android.R.attr.state_enabled), 0) }
+        Display.setTheme(app, Display.Theme.DARK); assertEquals(0xFF8AB0F7.toInt(), ok())
+        Display.setTheme(app, Display.Theme.LIGHT); assertEquals(0xFF1D5BBF.toInt(), ok())
+        Display.setTheme(app, Display.Theme.DARK); assertEquals(0xFF8AB0F7.toInt(), ok())
+    }
+
     @Test fun `reading mode tints this app until the service can tint every app`() {
         val screen = Robolectric.buildActivity(DisplayActivity::class.java).setup().get()
         fun own() = screen.window.decorView.foreground

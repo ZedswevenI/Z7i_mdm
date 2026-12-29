@@ -55,6 +55,10 @@ class MdmWebSocketService : Service() {
         override fun onReceive(context: Context, intent: Intent) { intent.data?.schemeSpecificPart?.let(mdm::onPackageChanged) }
     }
 
+    private val screen = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = mdm.onScreenOff()
+    }
+
     override fun onCreate() {
         super.onCreate()
         startInForeground()
@@ -65,6 +69,7 @@ class MdmWebSocketService : Service() {
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networkCallback)
         val filter = IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addAction(Intent.ACTION_PACKAGE_CHANGED); addDataScheme("package") }
         androidx.core.content.ContextCompat.registerReceiver(this, packages, filter, androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+        registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_OFF))
         mdm.reconcile()
     }
 
@@ -80,6 +85,7 @@ class MdmWebSocketService : Service() {
         instance = null
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback) }
         runCatching { unregisterReceiver(packages) }
+        runCatching { unregisterReceiver(screen) }
         handler.post { socket?.cancel(); socket = null }
         thread.quitSafely()
         mdm.setOnline(false)

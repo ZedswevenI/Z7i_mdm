@@ -1,5 +1,13 @@
 package com.suguna.mdm.sync
 
+import android.os.BatteryManager
+import android.os.PowerManager
+import android.text.format.DateFormat
+import android.widget.Toast
+import com.suguna.mdm.R
+import com.suguna.mdm.ui.PinActivity
+import java.time.ZoneId
+import java.util.Date
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
@@ -60,6 +68,7 @@ class Mdm private constructor(private val context: Context) {
     val client = ServerClient(context)
     val enforcer = Enforcer(context)
     private val installer = AppInstallerManager(context, client.http.newBuilder().pingInterval(0, java.util.concurrent.TimeUnit.SECONDS).build())
+    val pin = PinLock(context, store, clock::now) { event(it) }
     private val syncQueued = AtomicBoolean()
 
     private val _state = MutableStateFlow(UiState(store.isEnrolled, enforcer.isDeviceOwner, store.policy, decide(), store.controls, lastSyncAt = store.lastSyncAt))
@@ -84,7 +93,7 @@ class Mdm private constructor(private val context: Context) {
 
     /** Makes the tablet match the stored policy. Safe to call at any time and as often as needed. */
     fun reconcile(done: (() -> Unit)? = null) = worker.execute {
-        guarded { applyNow() }
+        guarded { applyNow(); remindToCharge() }
         done?.let(main::post)
     }
 
@@ -101,6 +110,31 @@ class Mdm private constructor(private val context: Context) {
         return decision
     }
 
+    fun chargeReminder(): ChargeReminder? {
+        val battery = context.getSystemService(BatteryManager::class.java)
+        return ChargeReminder.of(state.value.policy?.exams.orEmpty(), store.exam.finishedIds, battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY), battery.isCharging, clock.now(), ZoneId.systemDefault())
+    }
+
+    fun chargeText(r: ChargeReminder): Pair<String, String> {
+        val at = DateFormat.getTimeFormat(context).format(Date(r.exam.startsAt))
+        val tonight = r.kind == ChargeReminder.Kind.TONIGHT
+        return context.getString(if (tonight) R.string.charge_tonight else R.string.charge_now) to context.getString(if (tonight) R.string.charge_tonight_body else R.string.charge_now_body, r.exam.title, at, r.battery)
+    }
+
+    /**
+     * The home screen shows the reminder as long as it applies. A student in another app sees it once as a short message:
+     * Android shows no notifications in kiosk mode.
+     */
+    private fun remindToCharge() {
+        if (state.value.decision.mode !in setOf(Mode.CLASSROOM, Mode.AFTER_HOURS)) return
+        val reminder = chargeReminder() ?: return
+        // Not while the screen is off: nobody would see it
+        if (store.applied("charge") == reminder.key || !context.getSystemService(PowerManager::class.java).isInteractive) return
+        store.setApplied("charge", reminder.key)
+        val (title, body) = chargeText(reminder)
+        main.post { Toast.makeText(context, "$title. $body", Toast.LENGTH_LONG).show() }
+    }
+
     private fun onModeChanged(before: Decision, after: Decision) {
         if (before.mode == Mode.EXAM && after.mode != Mode.EXAM) {
             val exam = before.exam
@@ -114,6 +148,14 @@ class Mdm private constructor(private val context: Context) {
         if (after.mode != Mode.EXAM) main.post { showHome() }
         sync()
     }
+
+    /** The screen went dark. The PIN screen is put in front now, so nothing is visible when it lights up again. */
+    fun onScreenOff() {
+        pin.lock()
+        if (pin.isLocked(state.value)) showPin()
+    }
+
+    fun showPin() = runCatching { context.startActivity(Intent(context, PinActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 
     fun showHome() = runCatching { context.startActivity(Intent(context, LauncherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 
@@ -191,9 +233,13 @@ class Mdm private constructor(private val context: Context) {
             now < store.codesBlockedUntil -> CodeResult.WAIT
             secret != null && RecoveryCode.matches(secret, purpose, code, now) -> {
                 store.failedCodes = 0
-                if (purpose == "exam") state.value.decision.exam?.let { finish(it.id, "staff_code") } else {
-                    store.maintenanceUntil = now + MAINTENANCE_MS
-                    event("MAINTENANCE_STARTED")
+                when (purpose) {
+                    "exam" -> state.value.decision.exam?.let { finish(it.id, "staff_code") }
+                    "pin" -> pin.reset()
+                    else -> {
+                        store.maintenanceUntil = now + MAINTENANCE_MS
+                        event("MAINTENANCE_STARTED")
+                    }
                 }
                 guarded { applyNow() }
                 CodeResult.ACCEPTED

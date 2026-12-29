@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/bg">
+    <include android:id="@+id/institute" layout="@layout/institute" />
+    <ScrollView android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true" android:fitsSystemWindows="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:orientation="vertical" android:paddingHorizontal="@dimen/gutter" android:paddingVertical="16dp">
+            <TextView android:id="@+id/clock" style="@style/Text.Label" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            <TextView android:id="@+id/name" style="@style/Text.Title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:gravity="center" android:accessibilityHeading="true" />
+            <TextView android:id="@+id/help" style="@style/Text.Soft" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center" android:maxWidth="@dimen/reading_width" android:accessibilityLiveRegion="polite" />
+            <TextView android:id="@+id/dots" style="@style/Text.Title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:letterSpacing="0.4" android:textColor="@color/accent" android:textSize="22sp" />
+            <TextView android:id="@+id/problem" style="@style/Text.Label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:layout_marginBottom="8dp" android:gravity="center" android:maxWidth="@dimen/reading_width" android:text="@string/pin_wrong" android:textColor="@color/bad" android:visibility="invisible" android:accessibilityLiveRegion="assertive" />
+            <LinearLayout android:id="@+id/row1" android:baselineAligned="false" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
+                <com.google.android.material.button.MaterialButton style="@style/Key" android:text="1" />
+                <com.google.android.material.button.MaterialButton style="@style/Key" android:text="2" />
+                <com.google.android.material.button.MaterialButton style="@style/Key" android:text="3" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/row2" android:baselineAligned="false" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
+                <com.google.android.material.button.MaterialButton style="@style/Key" android:text="4" />
+                <com.google.android.material.button.MaterialButton style="@style/Key" android:text="5" />
+                <com.google.android.material.button.MaterialButton style="@style/Key" android:text="6" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/row3" android:baselineAligned="false" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
+                <com.google.android.material.button.MaterialButton style="@style/Key" android:text="7" />
+                <com.google.android.material.button.MaterialButton style="@style/Key" android:text="8" />
+                <com.google.android.material.button.MaterialButton style="@style/Key" android:text="9" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/row4" android:baselineAligned="false" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
+                <com.google.android.material.button.MaterialButton android:id="@+id/erase" style="@style/Key" android:text="⌫" android:contentDescription="@string/pin_erase" app:strokeWidth="0dp" />
+                <com.google.android.material.button.MaterialButton style="@style/Key" android:text="0" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/ok" style="@style/Key" android:text="@string/pin_ok" android:textSize="17sp" android:textColor="@color/key_ok_text" app:backgroundTint="@color/key_ok" app:strokeWidth="0dp" />
+            </LinearLayout>
+            <com.google.android.material.button.MaterialButton android:id="@+id/forgot" style="@style/Button.Quiet" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="@string/pin_forgot" />
+        </LinearLayout>
+    </ScrollView>
+</FrameLayout>

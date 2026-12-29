@@ -98,6 +98,22 @@ class Store private constructor(context: Context) {
         get() = prefs.getLong("code_block", 0)
         set(v) { prefs.edit().putLong("code_block", v).commit() }
 
+    // ── The student's PIN ───────────────────────────────────────────────────
+    /** Student, salt and hash. Encrypted with a key of this tablet, because a short PIN alone is quick to guess. */
+    var pin: String?
+        get() = prefs.getString("pin", null)?.let(::decrypt)
+        set(v) { prefs.edit().putString("pin", v?.let(::encrypt)).commit() }
+    /** For which student and which start of the tablet it is unlocked. */
+    var unlockedFor: String?
+        get() = prefs.getString("pin_unlocked", null)
+        set(v) { prefs.edit().putString("pin_unlocked", v).commit() }
+    var pinFailures: Int
+        get() = prefs.getInt("pin_failures", 0)
+        set(v) { prefs.edit().putInt("pin_failures", v).commit() }
+    var pinBlockedUntil: Long
+        get() = prefs.getLong("pin_block", 0)
+        set(v) { prefs.edit().putLong("pin_block", v).commit() }
+
     // ── Enforcement ─────────────────────────────────────────────────────────
     /** Apps this app has blocked, so that exactly those can be given back. */
     var blockedApps: Set<String>

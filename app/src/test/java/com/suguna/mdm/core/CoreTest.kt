@@ -75,6 +75,25 @@ class CoreTest {
         assertEquals(Mode.CLASSROOM, mode(policy(listOf(exam(mandatory = false))), t0 + 1).mode)
     }
 
+    @Test fun `students are told to charge the evening before and shortly before an exam`() {
+        val zone = ZoneId.of("Asia/Kolkata") // the exam is on Monday at 10:00
+        fun kind(before: Long, battery: Int, charging: Boolean = false, finished: Set<String> = emptySet(), exams: List<Exam> = listOf(exam())) =
+            ChargeReminder.of(exams, finished, battery, charging, t0 - before, zone)?.kind
+        val evening = 15 * hour // Sunday 19:00
+        assertEquals(ChargeReminder.Kind.TONIGHT, kind(evening, 60))
+        assertNull("charged", kind(evening, 85))
+        assertNull("charging", kind(evening, 20, charging = true))
+        assertNull("still afternoon", kind(18 * hour, 20))
+        assertNull("two evenings before", kind(evening + 24 * hour, 20))
+        assertEquals(ChargeReminder.Kind.NOW, kind(hour, 30))
+        assertNull("lasts long enough", kind(hour, 45))
+        assertEquals("a strict exam asks for more", ChargeReminder.Kind.NOW, kind(hour, 45, exams = listOf(exam().copy(minBattery = 50))))
+        assertNull("already begun", kind(-1, 5))
+        assertNull("finished", kind(hour, 5, finished = setOf("e")))
+        assertNull("no exam", kind(hour, 5, exams = emptyList()))
+        assertNull("battery unknown", kind(hour, Int.MIN_VALUE))
+    }
+
     @Test fun `lock and maintenance come before an exam`() {
         val inside = ExamMemory("e")
         assertEquals(Mode.LOCKED, mode(policy(listOf(exam()), locked = true), t0 + 1, inside).mode)

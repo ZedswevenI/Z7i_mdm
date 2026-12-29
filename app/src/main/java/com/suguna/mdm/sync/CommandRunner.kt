@@ -52,6 +52,11 @@ class CommandRunner private constructor(private val context: Context) {
                 require(app in mdm.state.value.policy?.classroom?.packages.orEmpty()) { "Not one of the approved apps" }
                 enforcer.clearData(app) { ok -> answer(id, ok, if (ok) "Data cleared" else "Could not clear the data") }
             }
+            "RESET_STUDENT_PIN" -> {
+                mdm.pin.reset()
+                if (mdm.pin.isLocked(mdm.state.value)) mdm.showPin()
+                answer(id, true, "The student chooses a new PIN")
+            }
             "REBOOT" -> afterAnswer(id, "Restarting") { enforcer.reboot() }
             "REMOVE_MDM" -> afterAnswer(id, "Tablet released") { enforcer.release() }
             "FACTORY_RESET" -> afterAnswer(id, "Erasing the tablet") { enforcer.wipe() }

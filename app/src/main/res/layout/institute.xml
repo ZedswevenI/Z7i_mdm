@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|end" android:layout_marginEnd="@dimen/gutter" android:layout_marginBottom="@dimen/gutter" android:alpha="0.09" android:gravity="center_horizontal" android:orientation="vertical" android:importantForAccessibility="noHideDescendants">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="sans-serif-black" android:includeFontPadding="false" android:letterSpacing="-0.04" android:text="@string/institute_short" android:textColor="@color/ink" android:textSize="@dimen/mark_large" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/mark_gap" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:letterSpacing="0.36" android:text="@string/institute_word" android:textColor="@color/ink" android:textSize="@dimen/mark_small" />
+</LinearLayout>

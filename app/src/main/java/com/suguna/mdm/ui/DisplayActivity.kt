@@ -21,6 +21,7 @@ class DisplayActivity : AppCompatActivity() {
         findViewById<View>(R.id.back).setOnClickListener { finish() }
         findViewById<View>(R.id.action).isVisible = false
 
+        // Everything here comes from the stored setting. State restored by Android could be older and would switch it back
         val buttons = mapOf(Display.Theme.LIGHT to R.id.themeLight, Display.Theme.DARK to R.id.themeDark, Display.Theme.TABLET to R.id.themeTablet)
         views.themes.check(buttons.getValue(Display.theme(this)))
         views.themes.addOnButtonCheckedListener { _, id, on -> if (on) Display.setTheme(this, buttons.entries.first { it.value == id }.key) }

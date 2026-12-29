@@ -36,6 +36,7 @@ object Display {
     fun theme(c: Context): Theme = runCatching { Theme.valueOf(prefs(c).getString("theme", null)!!) }.getOrDefault(Theme.TABLET)
 
     fun setTheme(c: Context, theme: Theme) {
+        if (theme == theme(c)) return
         prefs(c).edit().putString("theme", theme.name).apply()
         AppCompatDelegate.setDefaultNightMode(theme.night)
         refresh()

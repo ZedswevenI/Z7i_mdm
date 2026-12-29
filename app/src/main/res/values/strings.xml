@@ -167,4 +167,20 @@
     <string name="reading_warmth">Warmth</string>
     <string name="reading_note">Works only on MDM’s own screens for now. Staff can switch on the MDM service in accessibility settings to use it in every app.</string>
     <string name="wifi_spoken">Wi-Fi. %1$s</string>
+    <string name="charge_tonight">Charge your tablet tonight</string>
+    <string name="charge_tonight_body">%1$s is tomorrow at %2$s. Battery: %3$d%%</string>
+    <string name="charge_now">Connect the charger now</string>
+    <string name="charge_now_body">%1$s starts at %2$s. Battery: %3$d%%</string>
+    <string name="pin_enter">Enter your PIN</string>
+    <string name="pin_choose">Choose a PIN with 4 to 6 digits. Only you should know it.</string>
+    <string name="pin_repeat">Enter the same PIN again</string>
+    <string name="pin_simple">Too easy to guess. Choose another PIN.</string>
+    <string name="pin_different">The two PINs were different. Start again.</string>
+    <string name="pin_wrong">Wrong PIN</string>
+    <string name="pin_wait">Too many tries. Wait %1$d:%2$02d</string>
+    <string name="pin_typed">%1$d digits entered</string>
+    <string name="pin_erase">Delete last digit</string>
+    <string name="pin_ok">OK</string>
+    <string name="pin_forgot">Forgot PIN?</string>
+    <string name="pin_reset_title">Reset the student’s PIN</string>
 </resources>

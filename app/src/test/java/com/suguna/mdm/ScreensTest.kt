@@ -48,6 +48,8 @@ abstract class Screens(private val sizes: Map<String, String>) {
     private val problems = mutableListOf<String>()
 
     @Before fun setUp() {
+        // Otherwise the objects of the previous test, with its battery and settings, would be used
+        for (c in listOf(Mdm::class.java, Store::class.java)) c.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
         FakeKeyStore.install()
         shadowOf(app.getSystemService(DevicePolicyManager::class.java)).setDeviceOwner(ComponentName(app, MdmDeviceAdminReceiver::class.java))
         shadowOf(app.getSystemService(android.os.BatteryManager::class.java)).setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 84)
@@ -139,6 +141,11 @@ abstract class Screens(private val sizes: Map<String, String>) {
     @Test fun homeWithExam() { state(Mode.CLASSROOM, e = exam); draw("home-exam", LauncherActivity::class.java); done() }
     @Test fun homeEmptyOffline() { state(Mode.CLASSROOM, policy(0), online = false); draw("home-empty", LauncherActivity::class.java); done() }
     @Test fun examReady() { state(Mode.EXAM_READY, e = exam.copy(startsAt = now - 1000)); draw("exam-ready", LauncherActivity::class.java); done() }
+    @Test fun homeCharge() {
+        shadowOf(app.getSystemService(android.os.BatteryManager::class.java)).setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 22)
+        state(Mode.CLASSROOM, policy(exams = listOf(exam.copy(startsAt = now + 3_000_000))))
+        draw("home-charge", LauncherActivity::class.java) { assertTrue(it.findViewById<View>(R.id.charge).isVisible) }; done()
+    }
     @Test fun examChecking() { state(Mode.EXAM_READY, e = exam); busy(); draw("exam-checking", LauncherActivity::class.java); done() }
     @Test fun examPrepare() { state(Mode.CLASSROOM, e = exam); draw("exam-prepare", LauncherActivity::class.java) { it.findViewById<View>(R.id.examOpen).performClick() }; done() }
     @Test fun examRunning() { state(Mode.EXAM, e = exam); draw("exam-running", LauncherActivity::class.java); done() }
@@ -151,6 +158,14 @@ abstract class Screens(private val sizes: Map<String, String>) {
     @Test fun locked() { state(Mode.LOCKED, policy(locked = true)); draw("locked", LauncherActivity::class.java); done() }
     @Test fun maintenance() { state(Mode.MAINTENANCE, until = now + 900_000); draw("maintenance", LauncherActivity::class.java); done() }
     @Test fun unassigned() { state(Mode.CLASSROOM, policy(0, student = null)); draw("unassigned", LauncherActivity::class.java); done() }
+    private fun pinPolicy() = policy().let { it.copy(classroom = it.classroom.copy(studentPin = true)) }
+    @Test fun pinChoose() { state(Mode.CLASSROOM, pinPolicy()); draw("pin-choose", com.suguna.mdm.ui.PinActivity::class.java); done() }
+    @Test fun pinEnter() {
+        state(Mode.CLASSROOM, pinPolicy())
+        val pin = Mdm.get(app).pin; val wait = java.util.concurrent.CountDownLatch(1)
+        pin.create("2580", pinPolicy()) { wait.countDown() }; wait.await(); pin.lock()
+        draw("pin-enter", com.suguna.mdm.ui.PinActivity::class.java) { a -> repeat(2) { (a.findViewById<ViewGroup>(R.id.row1).getChildAt(it)).performClick() } }; done()
+    }
     @Test fun display() { state(Mode.CLASSROOM); com.suguna.mdm.ui.Display.setReading(app, true, 60); draw("display", com.suguna.mdm.ui.DisplayActivity::class.java); done() }
     @Test fun tablet() { state(Mode.CLASSROOM); draw("tablet", TabletActivity::class.java); done() }
     @Test fun enroll() {
