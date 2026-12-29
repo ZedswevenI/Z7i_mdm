@@ -98,6 +98,7 @@ class LauncherActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        mdm.homeVisible = true
         registerReceiver(ticker, IntentFilter(Intent.ACTION_TIME_TICK).apply { addAction(Intent.ACTION_BATTERY_CHANGED) })
         showTime()
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
@@ -117,6 +118,7 @@ class LauncherActivity : AppCompatActivity() {
 
     override fun onPause() {
         resumed = false
+        mdm.homeVisible = false
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
         unregisterReceiver(ticker)
         super.onPause()
@@ -281,11 +283,11 @@ class LauncherActivity : AppCompatActivity() {
         null
     }
 
-    private fun open(app: LauncherApp) = start(app.packageName)
+    private fun open(app: LauncherApp, icon: android.view.View) = start(app.packageName, icon)
 
-    private fun start(name: String) {
+    private fun start(name: String, from: android.view.View? = null) {
         val intent = packageManager.getLaunchIntentForPackage(name)
-        val options = if (Build.VERSION.SDK_INT >= 28 && getSystemService(DevicePolicyManager::class.java).isLockTaskPermitted(name)) ActivityOptions.makeBasic().setLockTaskEnabled(true).toBundle() else null
+        val options = if (Build.VERSION.SDK_INT >= 28 && getSystemService(DevicePolicyManager::class.java).isLockTaskPermitted(name)) (from?.let { ActivityOptions.makeScaleUpAnimation(it, 0, 0, it.width, it.height) } ?: ActivityOptions.makeBasic()).setLockTaskEnabled(true).toBundle() else null
         try {
             startActivity(requireNotNull(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options)
         } catch (e: Exception) {

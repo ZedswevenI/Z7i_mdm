@@ -40,7 +40,7 @@ data class Exam(
 )
 
 /** An app file the server has checked. Nothing else is ever installed. */
-data class Release(val packageName: String, val url: String, val sha256: String, val signerSha256: String)
+data class Release(val packageName: String, val url: String, val sha256: String, val signerSha256: String, val clearOnUpdate: Boolean = false)
 
 data class Policy(
     val version: Int,
@@ -51,7 +51,9 @@ data class Policy(
     val exams: List<Exam>,
     val releases: List<Release>,
     /** Google account ids of the school. After a reset with the hardware buttons only these accounts can set the tablet up again. */
-    val resetAccounts: List<String> = emptyList()
+    val resetAccounts: List<String> = emptyList(),
+    /** Apps that staff want to start fresh, and when they asked for it. */
+    val refreshes: Map<String, Long> = emptyMap()
 ) {
     companion object {
         const val TYPE = "mdm-policy"
@@ -80,9 +82,10 @@ data class Policy(
                 ),
                 exams = content.getJSONArray("exams").objects().map(::exam),
                 releases = content.getJSONArray("releases").objects().map {
-                    Release(it.getString("package"), it.getString("url"), it.getString("sha256"), it.getString("signerSha256"))
+                    Release(it.getString("package"), it.getString("url"), it.getString("sha256"), it.getString("signerSha256"), it.optBoolean("clearOnUpdate"))
                 },
-                resetAccounts = content.optJSONArray("resetAccounts")?.strings().orEmpty()
+                resetAccounts = content.optJSONArray("resetAccounts")?.strings().orEmpty(),
+                refreshes = content.optJSONArray("refreshes")?.objects().orEmpty().associate { it.getString("package") to it.getLong("at") }
             )
         }
 

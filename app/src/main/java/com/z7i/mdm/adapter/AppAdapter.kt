@@ -10,7 +10,7 @@ import com.z7i.mdm.databinding.ItemLauncherAppBinding
 
 data class LauncherApp(val packageName: String, val label: String, val icon: Drawable, val updatedAt: Long)
 
-class AppAdapter(private val open: (LauncherApp) -> Unit) : ListAdapter<LauncherApp, AppAdapter.Holder>(DIFF) {
+class AppAdapter(private val open: (LauncherApp, android.view.View) -> Unit) : ListAdapter<LauncherApp, AppAdapter.Holder>(DIFF) {
     class Holder(val views: ItemLauncherAppBinding) : RecyclerView.ViewHolder(views.root) {
         init {
             // Older apps come with square pictures
@@ -27,7 +27,7 @@ class AppAdapter(private val open: (LauncherApp) -> Unit) : ListAdapter<Launcher
         val app = getItem(position)
         holder.views.icon.setImageDrawable(app.icon)
         holder.views.label.text = app.label
-        holder.views.root.setOnClickListener { open(app) }
+        holder.views.root.setOnClickListener { open(app, holder.views.icon) }
     }
 
     private companion object {

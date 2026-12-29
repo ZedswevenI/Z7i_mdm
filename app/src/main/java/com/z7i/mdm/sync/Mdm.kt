@@ -94,7 +94,7 @@ class Mdm private constructor(private val context: Context) {
 
     /** Makes the tablet match the stored policy. Safe to call at any time and as often as needed. */
     fun reconcile(done: (() -> Unit)? = null) = worker.execute {
-        guarded { clock.checkpoint(); applyNow(); remindToCharge() }
+        guarded { clock.checkpoint(); applyNow(); remindToCharge(); refreshApps() }
         com.z7i.mdm.ui.Backdrop.refresh(context)
         done?.let { finished -> main.post { finished() } }
     }
@@ -110,6 +110,35 @@ class Mdm private constructor(private val context: Context) {
         schedule(decision)
         if (before.mode != decision.mode) onModeChanged(before, decision)
         return decision
+    }
+
+    /** True while our home screen is in front, so no other app is being used. */
+    @Volatile var homeVisible = false
+
+    /** Deletes the data of apps that staff want fresh or that were updated. Waits until the student is back on the home screen. */
+    private fun refreshApps() {
+        val p = store.policy ?: return
+        val decision = state.value.decision
+        if (!homeVisible || !enforcer.isDeviceOwner || !AppRefresh.allowed(decision, p, clock.now())) return
+        for (name in p.classroom.packages + p.classroom.schedule?.afterHoursPackages.orEmpty() - context.packageName) {
+            val info = try { context.packageManager.getPackageInfo(name, 0) } catch (_: android.content.pm.PackageManager.NameNotFoundException) { continue }
+            val clearOnUpdate = p.releases.any { it.packageName == name && it.clearOnUpdate }
+            val done = store.applied("refresh_$name")?.split('|')
+            val sha = if (clearOnUpdate) installer.installedSha(name) else null
+            val facts = AppRefresh.Facts(info.firstInstallTime, info.lastUpdateTime, sha, done?.get(0)?.toLongOrNull() ?: 0, done?.get(1)?.ifEmpty { null })
+            val reason = AppRefresh.due(p.refreshes[name], clearOnUpdate, facts)
+            if (reason != null) {
+                val finished = java.util.concurrent.CountDownLatch(1)
+                var ok = false
+                enforcer.clearData(name) { ok = it; finished.countDown() }
+                if (!finished.await(20, java.util.concurrent.TimeUnit.SECONDS) || !ok) continue
+                event("APP_DATA_CLEARED", "packageName" to name, "reason" to reason.name)
+                // Staff see it at once
+                sync()
+            }
+            // Also without a refresh: the version now installed is the one later updates are compared with
+            if (reason != null || sha != null && facts.doneSha != sha) store.setApplied("refresh_$name", "${maxOf(facts.doneAt, if (reason == null) 0 else p.refreshes[name] ?: 0)}|${sha ?: facts.doneSha.orEmpty()}")
+        }
     }
 
     fun chargeReminder(): ChargeReminder? {
@@ -304,6 +333,7 @@ class Mdm private constructor(private val context: Context) {
                 _state.update { it.copy(lastSyncAt = store.lastSyncAt) }
                 wallpaper()
                 install()
+                worker.execute { guarded { refreshApps() } }
             } catch (e: IOException) {
                 Log.i(TAG, "Sync postponed: no connection")
             } catch (e: ServerRefused) {

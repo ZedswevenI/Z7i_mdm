@@ -94,6 +94,22 @@ class CoreTest {
         assertNull("battery unknown", kind(hour, Int.MIN_VALUE))
     }
 
+    @Test fun `app data is deleted once, when staff ask or after an update`() {
+        fun facts(first: Long = 100, last: Long = 100, sha: String? = "new", doneAt: Long = 0, doneSha: String? = null) = AppRefresh.Facts(first, last, sha, doneAt, doneSha)
+        assertEquals(AppRefresh.Reason.STAFF, AppRefresh.due(200, false, facts()))
+        assertNull("only once", AppRefresh.due(200, false, facts(doneAt = 200)))
+        assertEquals("asked again", AppRefresh.Reason.STAFF, AppRefresh.due(300, false, facts(doneAt = 200)))
+        assertNull("installed later, nothing old", AppRefresh.due(200, false, facts(first = 250, last = 250)))
+        assertEquals(AppRefresh.Reason.UPDATE, AppRefresh.due(null, true, facts(last = 150, doneSha = "old")))
+        assertNull("not switched on", AppRefresh.due(null, false, facts(last = 150, doneSha = "old")))
+        assertNull("same version", AppRefresh.due(null, true, facts(last = 150, doneSha = "new")))
+        assertNull("first installation", AppRefresh.due(null, true, facts()))
+        val p = policy(listOf(exam()))
+        assertTrue(AppRefresh.allowed(mode(p, t0 - hour), p, t0 - hour))
+        for (at in listOf(t0 - 20 * 60_000, t0 + 1, t0 + hour)) assertFalse("exam near $at", AppRefresh.allowed(mode(p, at), p, at))
+        assertFalse(AppRefresh.allowed(mode(policy(locked = true), t0), policy(locked = true), t0))
+    }
+
     @Test fun `a false time after a restart loosens nothing`() {
         val night = Schedule("Asia/Kolkata", listOf(Period(setOf(1), 540, 960)), setOf("app.game"))
         val p = policy(listOf(exam()), schedule = night)

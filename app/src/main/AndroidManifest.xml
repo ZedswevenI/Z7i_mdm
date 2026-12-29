@@ -86,6 +86,7 @@
         <!-- Custom MDM Launcher (Home Screen) -->
         <activity
             android:name=".LauncherActivity"
+            android:theme="@style/Theme.Mdm.Home"
             android:lockTaskMode="if_whitelisted"
             android:exported="true"
             android:launchMode="singleTask"

@@ -20,6 +20,11 @@
         <item name="android:windowLightNavigationBar" tools:targetApi="27">@bool/light_bars</item>
         <item name="materialAlertDialogTheme">@style/Theme.Mdm.Dialog</item>
     </style>
+    <!-- Showing the wallpaper is what makes Android treat it as a home screen: apps shrink away into it instead of sliding sideways -->
+    <style name="Theme.Mdm.Home">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
     <style name="Theme.Mdm.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
         <item name="colorSurfaceContainerHigh">@color/surface</item>
         <item name="colorSurface">@color/surface</item>
