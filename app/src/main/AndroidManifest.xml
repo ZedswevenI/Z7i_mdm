@@ -22,6 +22,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <!-- Exams and classes start and end on time. Android 12 knows only the first of these two -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
@@ -157,12 +158,6 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTop" />
 
-        <!-- Sign-in pages of public Wi-Fi: untrusted, so in a process of their own -->
-        <activity
-            android:name=".ui.PortalActivity"
-            android:exported="false"
-            android:process=":portal"
-            android:excludeFromRecents="true" />
 
         <activity
             android:name=".ui.TabletActivity"
@@ -173,6 +168,12 @@
             android:name=".exam.ExamProvider"
             android:authorities="com.z7i.mdm.exam"
             android:exported="true" />
+
+        <!-- The only keyboard on a student's tablet -->
+        <service android:name=".ui.Keyboard" android:exported="true" android:label="@string/keyboard_label" android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter><action android:name="android.view.InputMethod" /></intent-filter>
+            <meta-data android:name="android.view.im" android:resource="@xml/keyboard" />
+        </service>
 
         <!-- Accessibility Service for Silent Screen Capture -->
         <service

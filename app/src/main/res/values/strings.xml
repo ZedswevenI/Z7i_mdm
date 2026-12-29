@@ -71,7 +71,7 @@
     <string name="check_sync_help">Not updated in the last 24 hours. You can still start.</string>
 
     <string name="tablet_title">This tablet</string>
-    <string name="tablet_status">Connection</string>
+    <string name="tablet_status">School server</string>
     <string name="tablet_updated">Last update</string>
     <string name="tablet_never">Not yet</string>
     <string name="tablet_student">Assigned to</string>
@@ -83,7 +83,7 @@
     <string name="protection_ok">All %1$d settings are active</string>
     <string name="protection_failed">Not active</string>
     <string name="protection_unsupported">Not supported by this tablet</string>
-    <string name="privacy_note">Your school can see whether these settings are active, the battery level and when the tablet was last online. Z7i MDM does not send the websites you visit, your messages or the names of Wi-Fi networks. Staff can ask for the location of a lost tablet, and for a picture of the screen when helping you, but never during an exam.</string>
+    <string name="privacy_note">Your school can see the battery level and when the tablet was last online. Z7i MDM does not send what you type, your messages or the names of Wi-Fi networks. Staff can ask for the location of a lost tablet, and for a picture of the screen when helping you, but never during an exam.</string>
     <string name="staff_access">Staff access</string>
     <string name="staff_code">8-digit staff code</string>
     <string name="staff_code_wrong">That code is not right.</string>
@@ -125,9 +125,6 @@
     <string name="wifi_forget">Forget %1$s?</string>
     <string name="wifi_forget_button">Forget</string>
     <string name="wifi_location">Android needs location to be switched on to search for Wi-Fi.</string>
-    <string name="portal_open">Sign in</string>
-    <string name="portal_needed">This network asks you to sign in.</string>
-    <string name="portal_title">Sign in to Wi-Fi</string>
     <string name="control_apps">Approved apps</string>
     <string name="control_web">Approved websites</string>
     <string name="control_kiosk">Home screen</string>
@@ -179,7 +176,15 @@
     <string name="pin_ok">OK</string>
     <string name="pin_forgot">Forgot PIN?</string>
     <string name="pin_reset_title">Reset the student’s PIN</string>
-    <string name="portal_blocked">This Wi-Fi needs a sign-in page, which is not available now. Choose another network or ask your teacher.</string>
+    <string name="portal_blocked">This Wi-Fi needs a sign-in page, which cannot be used on this tablet. Choose another network.</string>
     <string name="charge">Connect the charger</string>
     <string name="control_frp">Protection after a hardware reset</string>
+    <string name="keyboard_label">Z7i Keyboard</string>
+    <string name="key_shift">Capital letters</string>
+    <string name="key_delete">Delete</string>
+    <string name="key_enter">Enter</string>
+    <string name="key_space">Space</string>
+    <string name="battery_charging">Charging %1$d%%</string>
+    <string name="no_internet">No internet</string>
+    <string name="server_away">Not reachable</string>
 </resources>

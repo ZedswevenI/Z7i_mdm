@@ -11,7 +11,15 @@ import com.z7i.mdm.databinding.ItemLauncherAppBinding
 data class LauncherApp(val packageName: String, val label: String, val icon: Drawable, val updatedAt: Long)
 
 class AppAdapter(private val open: (LauncherApp) -> Unit) : ListAdapter<LauncherApp, AppAdapter.Holder>(DIFF) {
-    class Holder(val views: ItemLauncherAppBinding) : RecyclerView.ViewHolder(views.root)
+    class Holder(val views: ItemLauncherAppBinding) : RecyclerView.ViewHolder(views.root) {
+        init {
+            // Older apps come with square pictures
+            views.icon.clipToOutline = true
+            views.icon.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: android.view.View, o: android.graphics.Outline) = o.setRoundRect(0, 0, v.width, v.height, v.width * 0.24f)
+            }
+        }
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Holder(ItemLauncherAppBinding.inflate(LayoutInflater.from(parent.context), parent, false))
 

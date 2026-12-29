@@ -11,7 +11,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReadinessTest {
-    private val exam = Exam("e", "Maths", "app.exam", emptySet(), emptyList(), 0, 0, 10, true, true, 20, true, true)
+    private val exam = Exam("e", "Maths", "app.exam", emptySet(), 0, 0, 10, true, true, 20, true, true)
     private val keys = listOf("device.owner", "apps.allowlist", "web.allowlist", "kiosk", "capture", "statusbar", "keyboards", "clock", "usb") +
         listOf("no_debugging_features", "no_usb_file_transfer", "no_physical_media", "no_factory_reset", "no_safe_boot", "no_create_windows", "no_add_user", "no_install_unknown_sources", "no_config_vpn").map { "restrict.$it" }
     private val good = Facts(true, keys.map { ControlResult(it, Status.APPLIED) }, true, 1, 80, false, true, true, false)

@@ -10,14 +10,17 @@ data class Rules(
     val kiosk: Boolean,
     val allowed: Set<String>,
     /** Websites the managed browser may open. The browser itself is only available if this is not empty. */
-    val websites: List<String>,
     val blockCapture: Boolean,
     val blockCamera: Boolean,
     val restrictions: Set<String>,
     val lockTaskFeatures: Int
 ) {
     companion object {
-        const val BROWSER = "com.android.chrome"
+        /** Never allowed, whatever a policy says. Browsers that are not in this list are found on the tablet itself. */
+        val BROWSERS = setOf(
+            "com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.android.browser", "com.sec.android.app.sbrowser", "org.mozilla.firefox", "org.mozilla.focus",
+            "com.microsoft.emmx", "com.opera.browser", "com.opera.mini.native", "com.brave.browser", "com.duckduckgo.mobile.android", "com.UCMobile.intl", "com.vivaldi.browser", "com.kiwibrowser.browser"
+        )
 
         // Written as text where the constant is newer than the oldest Android version we support
         private const val NO_PRIVATE_DNS = "disallow_config_private_dns"
@@ -66,37 +69,39 @@ data class Rules(
             UserManager.DISALLOW_OUTGOING_BEAM,
             NO_BLUETOOTH_SHARING,
             NO_WIFI_DIRECT,
-            NO_ASSIST_CONTENT
+            NO_ASSIST_CONTENT,
+            // The box "app keeps stopping" has a button that leads to the settings
+            NO_ERROR_DIALOGS
         )
 
-        private val EXAM = setOf(NO_CONTENT_CAPTURE, NO_CONTENT_SUGGESTIONS, NO_PRINTING, NO_ERROR_DIALOGS, UserManager.DISALLOW_AUTOFILL)
+        private val EXAM = setOf(NO_CONTENT_CAPTURE, NO_CONTENT_SUGGESTIONS, NO_PRINTING, UserManager.DISALLOW_AUTOFILL)
 
+        // Without SYSTEM_INFO the tablet's own bar stays empty, also when it is pulled down
         private const val CLASS_FEATURES = DevicePolicyManager.LOCK_TASK_FEATURE_HOME or
-            DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO or
             DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or
             DevicePolicyManager.LOCK_TASK_FEATURE_KEYGUARD
 
         fun of(decision: Decision, policy: Policy?): Rules {
             val room = policy?.classroom
             val exam = decision.exam
-            fun rules(kiosk: Boolean, apps: Set<String>, sites: List<String> = emptyList(), capture: Boolean, camera: Boolean, more: Set<String> = emptySet(), features: Int = CLASS_FEATURES) =
-                Rules(decision.mode, kiosk, if (sites.isEmpty()) apps - BROWSER else apps + BROWSER, sites, capture, camera, STUDENT + more, features)
+            fun rules(kiosk: Boolean, apps: Set<String>, capture: Boolean, camera: Boolean, more: Set<String> = emptySet(), features: Int = CLASS_FEATURES) =
+                Rules(decision.mode, kiosk, apps - BROWSERS, capture, camera, STUDENT + more, features)
 
             fun volume() = if (room?.blockVolume == true) setOf(UserManager.DISALLOW_ADJUST_VOLUME) else emptySet()
             fun bluetooth(block: Boolean) = if (block) setOf(NO_BLUETOOTH) else emptySet()
             return when (decision.mode) {
-                Mode.MAINTENANCE -> Rules(decision.mode, false, emptySet(), emptyList(), false, false, PERMANENT, CLASS_FEATURES)
+                Mode.MAINTENANCE -> Rules(decision.mode, false, emptySet(), false, false, PERMANENT, CLASS_FEATURES)
                 Mode.UNASSIGNED -> rules(true, emptySet(), capture = false, camera = false)
                 Mode.LOCKED -> rules(true, emptySet(), capture = true, camera = true)
                 Mode.EXAM_READY -> rules(true, emptySet(), capture = true, camera = exam!!.blockCamera, more = EXAM + bluetooth(exam.blockBluetooth))
                 Mode.EXAM -> rules(
-                    true, exam!!.extraPackages + exam.packageName, exam.websites, capture = true, camera = exam.blockCamera,
+                    true, exam!!.extraPackages + exam.packageName, capture = true, camera = exam.blockCamera,
                     // No Home button and no power menu: the only way out is through the exam's own rules
                     more = EXAM + bluetooth(exam.blockBluetooth), features = DevicePolicyManager.LOCK_TASK_FEATURE_NONE
                 )
                 Mode.CLASSROOM, Mode.AFTER_HOURS -> {
                     val extra = if (decision.mode == Mode.AFTER_HOURS) room!!.schedule!!.afterHoursPackages else emptySet()
-                    rules(room!!.kiosk, room.packages + extra, room.websites, room.blockCapture, room.blockCamera, volume() + bluetooth(room.blockBluetooth))
+                    rules(room!!.kiosk, room.packages + extra, room.blockCapture, room.blockCamera, volume() + bluetooth(room.blockBluetooth))
                 }
             }
         }

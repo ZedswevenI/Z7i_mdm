@@ -45,8 +45,8 @@ class EnforcerTest {
         everything.forEach(::install)
     }
 
-    private fun classroom(sites: List<String> = emptyList(), kiosk: Boolean = true) = Classroom(kiosk, setOf("app.learn"), sites, false, false, false, true, 40, null, null, null)
-    private val exam = Exam("e", "Maths", "app.exam", setOf("app.calc"), emptyList(), 0, 0, 10, true, true, 20, true, true)
+    private fun classroom(kiosk: Boolean = true, apps: Set<String> = setOf("app.learn")) = Classroom(kiosk, apps, false, false, false, true, 40, null, null, null)
+    private val exam = Exam("e", "Maths", "app.exam", setOf("app.calc"), 0, 0, 10, true, true, 20, true, true)
     private fun policy(room: Classroom = classroom()) = Policy(1, Student("Asha", "E1"), false, "", room, listOf(exam), emptyList())
     private fun apply(mode: Mode, p: Policy = policy()) = Enforcer(app).apply(Decision(mode, exam.takeIf { mode == Mode.EXAM || mode == Mode.EXAM_READY }), p)
     private fun blocked() = everything.filter { dpm.isPackageSuspended(admin, it) || dpm.isApplicationHidden(admin, it) }.toSet()
@@ -77,15 +77,16 @@ class EnforcerTest {
         assertFalse(dpm.getScreenCaptureDisabled(admin) || dpm.getCameraDisabled(admin) || active("no_bluetooth"))
     }
 
-    @Test fun `the browser opens approved websites only`() {
-        apply(Mode.CLASSROOM, policy(classroom(listOf("ncert.nic.in"))))
-        assertFalse(Rules.BROWSER in blocked())
-        dpm.getApplicationRestrictions(admin, Rules.BROWSER).let {
-            assertArrayEquals(arrayOf("*"), it.getStringArray("URLBlocklist"))
-            assertArrayEquals(arrayOf("https://ncert.nic.in"), it.getStringArray("URLAllowlist"))
+    @Test fun `browsers stay blocked even when a policy names them`() {
+        val web = android.content.ComponentName("com.unknown.web", "com.unknown.web.Main")
+        install("com.unknown.web")
+        shadowOf(app.packageManager).addIntentFilterForActivity(web, IntentFilter(Intent.ACTION_VIEW).apply { addCategory(Intent.CATEGORY_BROWSABLE); addCategory(Intent.CATEGORY_DEFAULT); addDataScheme("https") })
+        for (kiosk in listOf(true, false)) {
+            val r = apply(Mode.CLASSROOM, policy(classroom(kiosk, setOf("app.learn", "com.android.chrome", "com.unknown.web"))))
+            assertEquals(emptyList<String>(), failures(r))
+            for (b in listOf("com.android.chrome", "com.unknown.web")) assertTrue("$b, kiosk $kiosk", dpm.isPackageSuspended(admin, b))
+            assertFalse("com.android.chrome" in dpm.getLockTaskPackages(admin) || "com.unknown.web" in dpm.getLockTaskPackages(admin))
         }
-        apply(Mode.EXAM, policy(classroom(listOf("ncert.nic.in"))))
-        assertTrue("not in an exam without websites", Rules.BROWSER in blocked())
     }
 
     @Test fun `applying the same rules again changes nothing`() {
@@ -114,6 +115,43 @@ class EnforcerTest {
         assertTrue(active(UserManager.DISALLOW_FACTORY_RESET) && active(UserManager.DISALLOW_SAFE_BOOT))
         assertFalse(active(UserManager.DISALLOW_USB_FILE_TRANSFER))
         assertTrue(dpm.isDeviceOwnerApp(app.packageName))
+    }
+
+    @Test fun `apps without an icon that students used before are blocked too`() {
+        for (name in listOf("com.samsung.android.app.routines", "com.samsung.knox.securefolder", "com.osp.app.signin"))
+            shadowOf(app.packageManager).installPackage(PackageInfo().apply { packageName = name; applicationInfo = ApplicationInfo().apply { packageName = name; flags = ApplicationInfo.FLAG_INSTALLED } })
+        apply(Mode.CLASSROOM)
+        for (name in listOf("com.samsung.android.app.routines", "com.samsung.knox.securefolder", "com.osp.app.signin")) assertTrue(name, dpm.isPackageSuspended(admin, name))
+        apply(Mode.MAINTENANCE)
+        assertFalse(dpm.isPackageSuspended(admin, "com.osp.app.signin"))
+    }
+
+    @Test fun `Samsung's extra buttons disappear and come back for staff`() {
+        install("com.samsung.android.homemode")
+        apply(Mode.CLASSROOM)
+        assertTrue(dpm.isApplicationHidden(admin, "com.samsung.android.homemode"))
+        apply(Mode.MAINTENANCE)
+        assertFalse(dpm.isApplicationHidden(admin, "com.samsung.android.homemode"))
+    }
+
+    @Test fun `our keyboard replaces the tablet's own, except for staff`() {
+        install("com.samsung.android.honeyboard")
+        fun current() = android.provider.Settings.Secure.getString(app.contentResolver, "default_input_method")
+        apply(Mode.CLASSROOM)
+        assertEquals("com.z7i.mdm/.ui.Keyboard", current())
+        assertTrue(dpm.isApplicationHidden(admin, "com.samsung.android.honeyboard"))
+        apply(Mode.MAINTENANCE)
+        assertFalse(dpm.isApplicationHidden(admin, "com.samsung.android.honeyboard"))
+    }
+
+    @Test fun `the regular check reports back when it is done`() {
+        FakeKeyStore.install()
+        for (c in listOf(com.z7i.mdm.sync.Mdm::class.java, Store::class.java)) c.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
+        var finished = false
+        com.z7i.mdm.sync.Mdm.get(app).reconcile { finished = true }
+        val end = System.currentTimeMillis() + 10_000
+        while (!finished && System.currentTimeMillis() < end) { Thread.sleep(20); shadowOf(android.os.Looper.getMainLooper()).idle() }
+        assertTrue(finished)
     }
 
     @Test fun `without device owner nothing is claimed`() {

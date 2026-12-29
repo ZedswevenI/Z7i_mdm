@@ -41,7 +41,7 @@ class PinTest {
     private lateinit var lock: PinLock
 
     private fun policy(student: String? = "E-2580", on: Boolean = true, kiosk: Boolean = true) =
-        Policy(1, student?.let { Student("Asha", it) }, false, "", Classroom(kiosk, emptySet(), emptyList(), false, false, false, false, null, null, null, null, on), emptyList(), emptyList())
+        Policy(1, student?.let { Student("Asha", it) }, false, "", Classroom(kiosk, emptySet(), false, false, false, false, null, null, null, null, on), emptyList(), emptyList())
     private fun state(p: Policy = policy(), mode: Mode = Mode.CLASSROOM) = UiState(true, true, p, Decision(mode, null), emptyList())
     private fun create(pin: String, p: Policy = policy()) = CompletableFuture<Unit>().also { f -> lock.create(pin, p) { f.complete(Unit) } }.get(10, TimeUnit.SECONDS)
     private fun check(pin: String, p: Policy = policy()) = CompletableFuture<PinLock.Result>().also { f -> lock.check(pin, p) { f.complete(it) } }.get(10, TimeUnit.SECONDS)

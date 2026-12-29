@@ -62,10 +62,6 @@ class WifiConnectActivity : AppCompatActivity() {
         views.networks.layoutManager = LinearLayoutManager(this)
         views.networks.adapter = Adapter()
         views.other.setOnClickListener { ask(null) }
-        // A hotspot can pretend to need a sign-in page and show the whole web in it, so staff decide
-        views.signIn.setOnClickListener {
-            if (mayBrowse()) askStaffCode("wifi", R.string.portal_open) { wifi.wifiNetwork()?.let { startActivity(Intent(this, PortalActivity::class.java).putExtra(PortalActivity.NETWORK, it)) } }
-        }
         com.z7i.mdm.sync.Mdm.get(this).enforcer.grantOwnPermissions()
     }
 
@@ -84,8 +80,6 @@ class WifiConnectActivity : AppCompatActivity() {
         handler.removeCallbacksAndMessages(null)
         super.onStop()
     }
-
-    private fun mayBrowse() = com.z7i.mdm.sync.Mdm.get(this).state.value.decision.mode.allowsSignInPage
 
     private fun search() {
         val location = getSystemService(LocationManager::class.java)
@@ -108,10 +102,9 @@ class WifiConnectActivity : AppCompatActivity() {
             views.progress.isInvisible = true
         }
         if (attempt != null) return
-        views.signIn.isVisible = internet == Internet.SIGN_IN && mayBrowse()
         when (internet) {
             Internet.WORKS -> if (current != null) message(getString(R.string.wifi_ok, current.name))
-            Internet.SIGN_IN -> message(getString(if (mayBrowse()) R.string.portal_needed else R.string.portal_blocked))
+            Internet.SIGN_IN -> message(getString(R.string.portal_blocked))
             Internet.NONE -> message(getString(R.string.wifi_no_internet))
             null -> if (items.isEmpty()) message(getString(if (views.progress.isInvisible) R.string.wifi_none else R.string.wifi_searching)) else if (views.messageText.text == getString(R.string.wifi_none)) views.message.isVisible = false
         }
@@ -158,7 +151,6 @@ class WifiConnectActivity : AppCompatActivity() {
 
     /** [join] returns the number of an added network, null for a saved one, or -1 if Android refused. */
     private fun connect(name: String, join: () -> Int?) {
-        views.signIn.isVisible = false
         message(getString(R.string.wifi_connecting, name))
         views.progress.isInvisible = false
         val id = runCatching(join).getOrDefault(-1)

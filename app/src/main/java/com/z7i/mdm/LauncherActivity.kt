@@ -9,6 +9,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
@@ -67,7 +70,6 @@ class LauncherActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         mdm = Mdm.get(this)
-        if (!mdm.state.value.enrolled) startActivity(Intent(this, MainActivity::class.java))
         views = ActivityLauncherBinding.inflate(layoutInflater)
         setContentView(views.root)
         preparing = savedInstanceState?.getString("preparing")
@@ -98,6 +100,10 @@ class LauncherActivity : AppCompatActivity() {
         resumed = true
         registerReceiver(ticker, IntentFilter(Intent.ACTION_TIME_TICK).apply { addAction(Intent.ACTION_BATTERY_CHANGED) })
         showTime()
+        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
+        showNetwork()
+        // Every time: pressing Home during enrolment must lead back to it
+        if (!mdm.state.value.enrolled) startActivity(Intent(this, MainActivity::class.java))
         mdm.reconcile()
         // The kiosk first, so that the PIN screen opens inside it
         matchKiosk()
@@ -111,6 +117,7 @@ class LauncherActivity : AppCompatActivity() {
 
     override fun onPause() {
         resumed = false
+        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
         unregisterReceiver(ticker)
         super.onPause()
     }
@@ -138,11 +145,6 @@ class LauncherActivity : AppCompatActivity() {
 
     private fun show(state: UiState) {
         if (askForPin(state)) return
-        views.connection.text = getString(if (state.syncing) R.string.syncing else if (state.online) R.string.online else R.string.offline)
-        // On a phone the Wi-Fi symbol says the same, and the name needs the room
-        views.connection.isVisible = resources.getBoolean(R.bool.wide)
-        views.wifi.contentDescription = getString(R.string.wifi_spoken, views.connection.text)
-        views.wifi.setImageResource(if (state.online) R.drawable.ic_wifi else R.drawable.ic_offline)
         views.student.text = state.policy?.student?.name
         showTime()
         val exam = state.decision.exam
@@ -182,7 +184,7 @@ class LauncherActivity : AppCompatActivity() {
         showWallpaper()
         val allowed = Rules.of(state.decision, state.policy).allowed
         lifecycleScope.launch {
-            val apps = withContext(Dispatchers.IO) { allowed.mapNotNull(::load).sortedBy { it.label.lowercase(Locale.getDefault()) } }
+            val apps = withContext(Dispatchers.IO) { (allowed - mdm.enforcer.apps.browsers()).mapNotNull(::load).sortedBy { it.label.lowercase(Locale.getDefault()) } }
             adapter.submitList(apps)
             views.empty.isVisible = apps.isEmpty()
             val loading = state.policy == null || state.installs.any { it.value == null } || state.syncing
@@ -297,13 +299,31 @@ class LauncherActivity : AppCompatActivity() {
 
     private fun time(at: Long): String = DateFormat.getTimeFormat(this).format(Date(at))
 
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) { runOnUiThread(::showNetwork) }
+        override fun onLost(n: Network) { runOnUiThread(::showNetwork) }
+    }
+
+    /** The internet as Android sees it. Whether the school's server answers is another matter, shown under "This tablet". */
+    private fun showNetwork() {
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        val c = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+        val problem = if (c == null) R.string.offline else if (!c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) R.string.no_internet else null
+        views.connection.text = problem?.let(::getString)
+        // The symbol says it when all is well, and a phone has no room for more
+        views.connection.isVisible = problem != null && resources.getBoolean(R.bool.wide)
+        views.wifi.contentDescription = getString(R.string.wifi_spoken, getString(problem ?: R.string.online))
+        views.wifi.setImageResource(if (c == null) R.drawable.ic_offline else R.drawable.ic_wifi)
+    }
+
     private fun showTime() {
         val now = Date(mdm.now())
         views.clock.text = DateFormat.getTimeFormat(this).format(now)
         views.date.text = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"), now)
         val level = getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
         views.charge.isVisible = mdm.chargeReminder() != null
-        views.battery.text = getString(R.string.battery, level)
+        val charging = getSystemService(BatteryManager::class.java).isCharging
+        views.battery.text = getString(if (charging) R.string.battery_charging else R.string.battery, level)
         views.battery.contentDescription = getString(R.string.battery_spoken, level)
     }
 

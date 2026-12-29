@@ -5,12 +5,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-enum class Mode {
-    UNASSIGNED, CLASSROOM, AFTER_HOURS, EXAM_READY, EXAM, LOCKED, MAINTENANCE;
-
-    /** A Wi-Fi sign-in page is a small web browser, and a phone can pretend to need one. So never where the web must stay closed. */
-    val allowsSignInPage get() = this != EXAM && this != EXAM_READY && this != LOCKED
-}
+enum class Mode { UNASSIGNED, CLASSROOM, AFTER_HOURS, EXAM_READY, EXAM, LOCKED, MAINTENANCE }
 
 /** What the tablet remembers about exams. Saved, so a crash or restart changes nothing. */
 data class ExamMemory(val enteredId: String? = null, val finishedIds: Set<String> = emptySet())

@@ -55,9 +55,9 @@ class CoreTest {
     private val hour = 3_600_000L
     private val t0 = ZonedDateTime.of(2027, 1, 4, 10, 0, 0, 0, ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli() // a Monday
     private fun exam(id: String = "e", start: Long = t0, mandatory: Boolean = true) =
-        Exam(id, "Maths", "app.exam", setOf("app.calc"), emptyList(), start - 900_000, start, start + 2 * hour, mandatory, true, 20, true, true)
-    private fun policy(exams: List<Exam> = emptyList(), locked: Boolean = false, schedule: Schedule? = null, kiosk: Boolean = true, sites: List<String> = emptyList()) =
-        Policy(1, null, locked, "", Classroom(kiosk, setOf("app.learn"), sites, false, false, false, false, null, null, null, schedule), exams, emptyList())
+        Exam(id, "Maths", "app.exam", setOf("app.calc"), start - 900_000, start, start + 2 * hour, mandatory, true, 20, true, true)
+    private fun policy(exams: List<Exam> = emptyList(), locked: Boolean = false, schedule: Schedule? = null, kiosk: Boolean = true) =
+        Policy(1, null, locked, "", Classroom(kiosk, setOf("app.learn"), false, false, false, false, null, null, null, schedule), exams, emptyList())
     private fun mode(p: Policy?, now: Long, memory: ExamMemory = ExamMemory(), maintenance: Long = 0) = ModeEngine.decide(p, memory, maintenance, now)
 
     @Test fun `an exam opens, is entered, survives and ends by itself`() {
@@ -104,9 +104,6 @@ class CoreTest {
         assertEquals("the server's time counts", Mode.AFTER_HOURS, ModeEngine.decide(p, ExamMemory("e"), 0, pretended).mode)
     }
 
-    @Test fun `no sign-in page, and so no web, during exams and while locked`() =
-        assertEquals(setOf(Mode.EXAM, Mode.EXAM_READY, Mode.LOCKED), Mode.values().filterNot { it.allowsSignInPage }.toSet())
-
     @Test fun `lock and maintenance come before an exam`() {
         val inside = ExamMemory("e")
         assertEquals(Mode.LOCKED, mode(policy(listOf(exam()), locked = true), t0 + 1, inside).mode)
@@ -129,7 +126,7 @@ class CoreTest {
     }
 
     @Test fun `each mode allows exactly its own apps`() {
-        val p = policy(listOf(exam()), sites = listOf("ncert.nic.in"))
+        val p = policy(listOf(exam()))
         fun rules(now: Long, m: ExamMemory = ExamMemory(), q: Policy = p) = Rules.of(mode(q, now, m), q)
         rules(t0 + 1, ExamMemory("e")).let {
             assertEquals(setOf("app.exam", "app.calc"), it.allowed)
@@ -138,9 +135,9 @@ class CoreTest {
             assertTrue(it.restrictions.containsAll(Rules.STUDENT))
         }
         assertEquals(emptySet<String>(), rules(t0 + 1).allowed)
-        assertEquals(setOf("app.learn", Rules.BROWSER), rules(t0 - hour).allowed)
-        assertEquals("a browser without approved sites is never available", setOf("app.learn"),
-            rules(t0, q = policy().let { it.copy(classroom = it.classroom.copy(packages = setOf("app.learn", Rules.BROWSER))) }).allowed)
+        assertEquals(setOf("app.learn"), rules(t0 - hour).allowed)
+        assertEquals("a browser is never available", setOf("app.learn"),
+            rules(t0, q = policy().let { it.copy(classroom = it.classroom.copy(packages = setOf("app.learn") + Rules.BROWSERS)) }).allowed)
         assertEquals(emptySet<String>(), rules(t0, q = policy(locked = true)).allowed)
         Rules.of(mode(p, t0, maintenance = t0 + 1), p).let { assertFalse(it.kiosk); assertEquals(Rules.PERMANENT, it.restrictions) }
     }

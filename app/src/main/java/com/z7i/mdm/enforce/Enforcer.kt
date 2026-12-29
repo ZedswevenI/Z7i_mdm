@@ -55,8 +55,8 @@ class Enforcer(private val context: Context) {
             dpm.setCameraDisabled(admin, rules.blockCamera)
             check("camera", dpm.getCameraDisabled(admin) == rules.blockCamera)
         }
-        control(AppControl.BROWSER_KEY) { apps.applyBrowser(rules) }
         control(AppControl.KEY) { apps.apply(rules) }
+        control(AppControl.BROWSER_KEY) { apps.checkBrowsers(rules) }
         control("kiosk") { kiosk(rules) }
         control("statusbar") {
             check("statusbar", dpm.setStatusBarDisabled(admin, rules.kiosk), "Refused by the tablet")
@@ -69,11 +69,17 @@ class Enforcer(private val context: Context) {
             check("keyguard", dpm.getKeyguardDisabledFeatures(admin) == wanted)
         }
         control("keyboards") {
-            // Keyboards and helpers that came with the tablet, plus our own service. Others could read or send text
             val limited = rules.mode != Mode.MAINTENANCE
-            val a = dpm.setPermittedInputMethods(admin, if (limited) emptyList() else null)
-            val b = dpm.setPermittedAccessibilityServices(admin, if (limited) listOf(context.packageName) else null)
-            check("keyboards", a && b, "Another keyboard or accessibility app is active")
+            val only = if (limited) listOf(context.packageName) else null
+            val own = keyboard(limited)
+            // Android may refuse to store the same rule again. What counts is that it is stored and that nothing else is switched on
+            val keyboards = context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            val a = dpm.setPermittedInputMethods(admin, only) || dpm.getPermittedInputMethods(admin) == only && keyboards.enabledInputMethodList.all { it.packageName == context.packageName }
+            val helpers = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+            val b = dpm.setPermittedAccessibilityServices(admin, only) || dpm.getPermittedAccessibilityServices(admin) == only &&
+                helpers.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK).all { it.resolveInfo.serviceInfo.packageName == context.packageName }
+            val problem = listOfNotNull("our keyboard is not in use".takeIf { !own }, "another keyboard".takeIf { !a }, "another accessibility app".takeIf { !b })
+            check("keyboards", problem.isEmpty(), problem.joinToString())
         }
         control("selfprotection") {
             dpm.setUninstallBlocked(admin, context.packageName, true)
@@ -117,6 +123,15 @@ class Enforcer(private val context: Context) {
                 }
             }
         }
+    }
+
+    /** Our own keyboard first, and only when Android has accepted it are the others hidden. So there is always one to type with. */
+    private fun keyboard(limited: Boolean): Boolean {
+        val own = ComponentName(context, com.z7i.mdm.ui.Keyboard::class.java).flattenToShortString()
+        fun current() = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        if (!limited) return apps.hideKeyboards(false)
+        if (current() != own) dpm.setSecureSetting(admin, Settings.Secure.DEFAULT_INPUT_METHOD, own)
+        return current() == own && apps.hideKeyboards(true) && current() == own
     }
 
     /** Without the extra flag, an approved app could open any other app inside its own window. */
@@ -200,6 +215,8 @@ class Enforcer(private val context: Context) {
     /** Gives the tablet back completely. Only for an authorised release. */
     fun release() {
         apply(Decision(Mode.MAINTENANCE), null)
+        // Android chooses one of its own keyboards again
+        runCatching { dpm.setSecureSetting(admin, Settings.Secure.DEFAULT_INPUT_METHOD, "") }
         (Rules.STUDENT + OPTIONAL).forEach { runCatching { dpm.clearUserRestriction(admin, it) } }
         dpm.clearPackagePersistentPreferredActivities(admin, context.packageName)
         dpm.setUninstallBlocked(admin, context.packageName, false)

@@ -3,7 +3,6 @@ package com.z7i.mdm.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.z7i.mdm.core.Mode
 import com.z7i.mdm.service.MdmWebSocketService
 import com.z7i.mdm.sync.Mdm
 
@@ -18,8 +17,8 @@ class BootReceiver : BroadcastReceiver() {
         MdmWebSocketService.start(context)
         val mdm = Mdm.get(context)
         mdm.reconcile {
-            // Not over a running exam app, when only this app was updated
-            if (mdm.state.value.deviceOwner && (mdm.state.value.decision.mode != Mode.EXAM || intent.action == Intent.ACTION_BOOT_COMPLETED)) mdm.showHome()
+            // Also during an exam: an update of this app makes Android close the exam app, and the home screen opens it again
+            if (mdm.state.value.deviceOwner) mdm.showHome()
             pending.finish()
         }
     }

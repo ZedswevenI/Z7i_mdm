@@ -12,7 +12,6 @@ data class Schedule(val timeZone: String, val periods: List<Period>, val afterHo
 data class Classroom(
     val kiosk: Boolean,
     val packages: Set<String>,
-    val websites: List<String>,
     val blockCapture: Boolean,
     val blockCamera: Boolean,
     val blockBluetooth: Boolean,
@@ -30,7 +29,6 @@ data class Exam(
     val title: String,
     val packageName: String,
     val extraPackages: Set<String>,
-    val websites: List<String>,
     val opensAt: Long,
     val startsAt: Long,
     val endsAt: Long,
@@ -70,7 +68,6 @@ data class Policy(
                 classroom = Classroom(
                     kiosk = c.getBoolean("kiosk"),
                     packages = c.getJSONArray("packages").strings().toSet(),
-                    websites = c.getJSONArray("websites").strings(),
                     blockCapture = c.getBoolean("blockCapture"),
                     blockCamera = c.getBoolean("blockCamera"),
                     blockBluetooth = c.getBoolean("blockBluetooth"),
@@ -103,7 +100,6 @@ data class Policy(
             title = o.getString("title"),
             packageName = o.getString("package"),
             extraPackages = o.getJSONArray("extraPackages").strings().toSet(),
-            websites = o.getJSONArray("websites").strings(),
             opensAt = o.getLong("opensAt"),
             startsAt = o.getLong("startsAt"),
             endsAt = o.getLong("endsAt"),

@@ -21,7 +21,8 @@ class AppControl(private val context: Context, private val dpm: DevicePolicyMana
 
     @Suppress("DEPRECATION")
     fun apply(rules: Rules): ControlResult {
-        val wanted = if (rules.kiosk) (openable() + ASSISTANTS.filter(::isPresent)) - rules.allowed - helpers(rules) - protected() else if (rules.mode == com.z7i.mdm.core.Mode.MAINTENANCE) emptySet() else STORES.filter(::isPresent).toSet()
+        val browsers = if (rules.mode == com.z7i.mdm.core.Mode.MAINTENANCE) emptySet() else browsers()
+        val wanted = if (rules.kiosk) (openable() + (ASSISTANTS + EXTRAS + STORES + SHORTCUTS).filter(::isPresent)) - rules.allowed - helpers(rules) - protected() + browsers else if (rules.mode == com.z7i.mdm.core.Mode.MAINTENANCE) emptySet() else STORES.filter(::isPresent).toSet() + browsers
         val before = store.blockedApps
 
         // 1. Give back what is allowed now, before anything is taken away
@@ -36,8 +37,10 @@ class AppControl(private val context: Context, private val dpm: DevicePolicyMana
         store.blockedApps = wanted + before.filter { it in wanted }
         val refused = suspend(wanted.toList(), true)
         val open = refused.filterNot { it in STORES && hide(it, true) }
+        // Suspending would leave their button on the screen
+        EXTRAS.filter { it in wanted }.forEach { hide(it, true) }
 
-        val stillAllowed = rules.allowed.filter { isPresent(it) && isBlocked(it) }
+        val stillAllowed = (rules.allowed - browsers).filter { isPresent(it) && isBlocked(it) }
         if (!rules.kiosk) dpm.setLockTaskPackages(admin, emptyArray())
         return when {
             stillAllowed.isNotEmpty() -> ControlResult(KEY, FAILED, "Could not open: ${stillAllowed.joinToString()}")
@@ -47,7 +50,7 @@ class AppControl(private val context: Context, private val dpm: DevicePolicyMana
         }
     }
 
-    fun kioskList(rules: Rules): Set<String> = rules.allowed + helpers(rules) + context.packageName
+    fun kioskList(rules: Rules): Set<String> = rules.allowed - browsers() + helpers(rules) + context.packageName
 
     /**
      * Parts of Android that approved apps need inside the kiosk: the question for a permission and, except in exams,
@@ -76,30 +79,30 @@ class AppControl(private val context: Context, private val dpm: DevicePolicyMana
             examId?.let { putString("exam_id", it) }
             examEndsAt?.let { putLong("exam_ends_at", it) }
         }
-        (rules.allowed - Rules.BROWSER).filter(::isPresent).forEach { dpm.setApplicationRestrictions(admin, it, config) }
+        rules.allowed.filter(::isPresent).forEach { dpm.setApplicationRestrictions(admin, it, config) }
     }
 
-    /** The managed browser opens the approved websites and nothing else. */
-    fun applyBrowser(rules: Rules): ControlResult {
-        if (rules.websites.isEmpty()) return ControlResult(BROWSER_KEY, APPLIED, "Browser blocked")
-        if (!isPresent(Rules.BROWSER)) return ControlResult(BROWSER_KEY, FAILED, "Chrome is not installed")
-        // Only encrypted: over plain http, a hotspot could answer in the name of an approved website
-        val addresses = rules.websites.map { "https://$it" }
-        val config = Bundle().apply {
-            putStringArray("URLBlocklist", arrayOf("*"))
-            putStringArray("URLAllowlist", addresses.toTypedArray())
-            putInt("IncognitoModeAvailability", 1)
-            putInt("DeveloperToolsAvailability", 2)
-            putInt("DownloadRestrictions", 3)
-            putBoolean("PasswordManagerEnabled", false)
-            putBoolean("EditBookmarksEnabled", false)
-            putBoolean("SearchSuggestEnabled", false)
-            putInt("BrowserSignin", 0)
-            putInt("GenAiDefaultSettings", 2)
-        }
-        dpm.setApplicationRestrictions(admin, Rules.BROWSER, config)
-        val active = dpm.getApplicationRestrictions(admin, Rules.BROWSER).getStringArray("URLAllowlist")
-        return if (active?.toList() == addresses) ControlResult(BROWSER_KEY, APPLIED) else ControlResult(BROWSER_KEY, FAILED, "Chrome settings were not saved")
+    /** Every app that opens web addresses in general. An app that only opens its own website is not a browser. */
+    @Suppress("DEPRECATION")
+    fun browsers(): Set<String> = Rules.BROWSERS.filter(::isPresent).toSet() + pm.queryIntentActivities(
+        Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://any-address.example/")).addCategory(Intent.CATEGORY_BROWSABLE),
+        PackageManager.MATCH_ALL or PackageManager.MATCH_UNINSTALLED_PACKAGES
+    ).map { it.activityInfo.packageName }.filter { it != "android" && it != context.packageName }
+
+    fun checkBrowsers(rules: Rules): ControlResult {
+        val open = if (rules.mode == com.z7i.mdm.core.Mode.MAINTENANCE) emptyList() else browsers().filterNot(::isBlocked)
+        return if (open.isEmpty()) ControlResult(BROWSER_KEY, APPLIED) else ControlResult(BROWSER_KEY, FAILED, "Still open: ${open.joinToString()}")
+    }
+
+    /**
+     * The keyboards that came with the tablet have a clipboard, a translator, search and settings. Voice typing counts as one
+     * too, and as long as there are two, Android shows a button to choose between them.
+     */
+    fun hideKeyboards(on: Boolean): Boolean {
+        val known = store.applied("other_keyboards")?.split(',').orEmpty().toSet() + KEYBOARDS.filter(::isPresent)
+        val others = known + context.getSystemService(InputMethodManager::class.java).inputMethodList.map { it.packageName } - context.packageName - "" - "android"
+        store.setApplied("other_keyboards", others.joinToString(","))
+        return others.filter(::isPresent).all { hide(it, on) }
     }
 
     private fun suspend(packages: List<String>, on: Boolean): List<String> =
@@ -135,11 +138,47 @@ class AppControl(private val context: Context, private val dpm: DevicePolicyMana
         const val BROWSER_KEY = "web.allowlist"
         private val STORES = setOf("com.android.vending", "com.sec.android.app.samsungapps", "com.xiaomi.mipicks", "com.lenovo.leos.appstore", "com.huawei.appmarket", "com.heytap.market")
 
+        /**
+         * Parts of Android and Samsung without an icon that students used to leave the previous MDM, from its logs of 685 tablets.
+         * The kiosk stops them already; this is the second lock. Left out: what calls, emergency calls, updates and Android itself need.
+         */
+        private val SHORTCUTS = setOf(
+            "com.samsung.android.net.wifi.wifiguider", "com.osp.app.signin", "com.samsung.android.scloud", "com.samsung.android.lool",
+            "com.samsung.android.app.routines", "com.samsung.android.app.clockpack", "com.microsoft.appmanager", "com.samsung.android.app.dressroom",
+            "com.samsung.android.forest", "com.mygalaxy", "com.mygalaxy.service", "com.samsung.android.game.gametools", "com.samsung.android.game.gamehome",
+            "com.android.settings.intelligence", "com.google.android.apps.photos", "com.samsung.android.dynamiclock", "com.sec.android.daemonapp",
+            "com.samsung.android.rubin.app", "com.android.stk", "com.samsung.android.service.airviewdictionary", "com.samsung.knox.securefolder",
+            "com.samsung.android.mobileservice", "com.sec.android.mimage.photoretouching", "com.android.egg", "com.google.android.apps.accessibility.voiceaccess",
+            "com.samsung.android.secsoundpicker", "com.samsung.android.video", "com.samsung.android.smartsuggestions", "com.samsung.android.setting.multisound",
+            "com.samsung.android.mdecservice", "com.samsung.android.mdx", "com.samsung.android.mdx.quickboard", "com.samsung.android.hwresourceshare",
+            "com.sec.mhs.smarttethering", "com.google.android.projection.gearhead", "com.samsung.android.service.peoplestripe", "com.android.printspooler",
+            "com.android.bips", "com.samsung.android.secondscreen", "com.samsung.android.aremoji", "com.android.dreams.basic", "com.android.dreams.phototable",
+            "com.sec.android.easyMover", "com.sec.android.easyMover.Agent", "com.android.htmlviewer", "com.google.android.apps.restore",
+            "com.samsung.android.inputshare", "com.samsung.android.widget.pictureframe", "com.sec.android.app.vepreload", "com.samsung.android.gru",
+            "com.samsung.android.app.parentalcare", "com.samsung.android.app.soundpicker", "com.android.wallpapercropper", "com.android.wallpaper.livepicker",
+            "com.android.traceur", "com.android.storagemanager", "com.sec.facatfunction", "com.sec.android.app.quicktool", "com.samsung.android.service.tagservice",
+            "com.samsung.android.da.daagent", "com.samsung.android.kidsinstaller", "com.sec.android.app.kidshome", "com.samsung.android.stickercenter",
+            "com.samsung.app.newtrim", "com.samsung.android.bluelightfilter", "com.samsung.android.app.updatecenter", "com.samsung.android.app.omcagent",
+            "com.aura.oobe.samsung", "com.sec.android.app.desktoplauncher", "com.sec.android.dexsystemui", "com.samsung.desktopsystemui",
+            "com.sec.android.desktopmode.uiservice", "com.rsupport.rs.activity.rsupport.aas2", "com.samsung.android.sidegesturepad", "com.samsung.android.goodlock",
+            "com.samsung.android.app.galaxyfinder", "com.samsung.android.app.appsedge", "com.samsung.android.galaxycontinuity", "com.samsung.android.oneconnect",
+            "com.samsung.android.service.livedrawing", "com.samsung.android.themedesigner", "com.samsung.android.keyscafe", "com.samsung.android.app.interpreter",
+            "com.samsung.android.app.tips", "com.samsung.android.voc", "com.sec.android.app.soundalive"
+        )
+
+        private val KEYBOARDS = setOf("com.samsung.android.honeyboard", "com.google.android.tts", "com.google.android.inputmethod.latin", "com.touchtype.swiftkey", "com.baidu.input_mi", "com.iflytek.inputmethod.miui")
+
+        /** Samsung's own buttons next to Home and Back: Daily Board and the pen menu. */
+        private val EXTRAS = setOf("com.samsung.android.homemode", "com.samsung.android.service.aircommand")
+
         /** Can answer questions without having an icon of their own. */
         private val ASSISTANTS = setOf(
             "com.google.android.googlequicksearchbox", "com.google.android.apps.bard", "com.openai.chatgpt", "com.anthropic.claude", "com.microsoft.copilot",
             "com.samsung.android.bixby.agent", "com.samsung.android.bixby.wakeup", "com.samsung.android.visionintelligence", "com.samsung.android.app.spage",
-            "com.samsung.android.app.cocktailbarservice", "com.samsung.android.smartmirroring", "com.miui.voiceassist"
+            "com.samsung.android.app.cocktailbarservice", "com.samsung.android.smartmirroring", "com.miui.voiceassist",
+            // The pen menu, clipboard, screen capture and sharing tools of Samsung tablets
+            "com.samsung.android.aircommandmanager", "com.samsung.android.app.clipboardedge", "com.samsung.android.app.taskedge",
+            "com.samsung.android.app.smartcapture", "com.samsung.android.bixbyvision.framework", "com.samsung.android.app.sharelive", "com.samsung.android.app.interpreter"
         )
     }
 }

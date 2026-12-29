@@ -8,6 +8,9 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.z7i.mdm.service.MdmAccessibilityService
 import java.lang.ref.WeakReference
 
@@ -23,7 +26,7 @@ object Display {
     fun start(app: Application) {
         AppCompatDelegate.setDefaultNightMode(theme(app).night)
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityResumed(a: Activity) { visible = WeakReference(a); paint(a) }
+            override fun onActivityResumed(a: Activity) { visible = WeakReference(a); paint(a); hideSystemBar(a) }
             override fun onActivityPaused(a: Activity) { if (visible.get() === a) visible.clear() }
             override fun onActivityCreated(a: Activity, b: Bundle?) = Unit
             override fun onActivityStarted(a: Activity) = Unit
@@ -33,12 +36,19 @@ object Display {
         })
     }
 
+    /** Our screens show the time, battery and Wi-Fi themselves. Twice would be confusing. Other apps keep the system's bar. */
+    private fun hideSystemBar(a: Activity) = WindowCompat.getInsetsController(a.window, a.window.decorView).run {
+        systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        hide(WindowInsetsCompat.Type.statusBars())
+    }
+
     fun theme(c: Context): Theme = runCatching { Theme.valueOf(prefs(c).getString("theme", null)!!) }.getOrDefault(Theme.TABLET)
 
     fun setTheme(c: Context, theme: Theme) {
         if (theme == theme(c)) return
         prefs(c).edit().putString("theme", theme.name).apply()
         AppCompatDelegate.setDefaultNightMode(theme.night)
+        Backdrop.refresh(c.applicationContext)
         refresh()
     }
 
@@ -60,7 +70,7 @@ object Display {
         return if (isDark(c)) Color.argb(strength, 110, 48, 0) else Color.argb(strength, 255, 120, 0)
     }
 
-    private fun isDark(c: Context) = when (theme(c)) {
+    fun isDark(c: Context) = when (theme(c)) {
         Theme.DARK -> true
         Theme.LIGHT -> false
         Theme.TABLET -> c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES

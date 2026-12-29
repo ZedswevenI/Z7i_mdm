@@ -43,7 +43,7 @@ import java.io.File
 abstract class Screens(private val sizes: Map<String, String>) {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val now = System.currentTimeMillis()
-    private val exam = Exam("e", "Mathematics – Term 2", "app.exam", emptySet(), emptyList(), now - 60_000, now + 600_000, now + 7_200_000, true, true, 20, true, true)
+    private val exam = Exam("e", "Mathematics – Term 2", "app.exam", emptySet(), now - 60_000, now + 600_000, now + 7_200_000, true, true, 20, true, true)
     private val names = listOf("Student", "Assignments", "NCERT Books", "Calculator", "Dictionary", "Science Lab", "Drawing", "Library")
     private val problems = mutableListOf<String>()
 
@@ -68,7 +68,7 @@ abstract class Screens(private val sizes: Map<String, String>) {
     }
 
     private fun policy(apps: Int = names.size, exams: List<Exam> = emptyList(), locked: Boolean = false, student: Student? = Student("Asha Raman", "E-1042")) =
-        Policy(4, student, locked, "", Classroom(true, (0 until apps).map { "app.n$it" }.toSet(), emptyList(), false, false, false, false, null, null, null, null), exams, emptyList())
+        Policy(4, student, locked, "", Classroom(true, (0 until apps).map { "app.n$it" }.toSet(), false, false, false, false, null, null, null, null), exams, emptyList())
 
     private fun state(mode: Mode, p: Policy? = policy(), e: Exam? = null, online: Boolean = true, until: Long? = null) {
         val mdm = Mdm.get(app)

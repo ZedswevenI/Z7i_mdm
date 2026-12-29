@@ -95,7 +95,8 @@ class Mdm private constructor(private val context: Context) {
     /** Makes the tablet match the stored policy. Safe to call at any time and as often as needed. */
     fun reconcile(done: (() -> Unit)? = null) = worker.execute {
         guarded { clock.checkpoint(); applyNow(); remindToCharge() }
-        done?.let(main::post)
+        com.z7i.mdm.ui.Backdrop.refresh(context)
+        done?.let { finished -> main.post { finished() } }
     }
 
     private fun applyNow(): Decision {
@@ -240,7 +241,6 @@ class Mdm private constructor(private val context: Context) {
                 when (purpose) {
                     "exam" -> state.value.decision.exam?.let { finish(it.id, "staff_code") }
                     "pin" -> pin.reset()
-                    "wifi" -> event("SIGN_IN_PAGE_ALLOWED")
                     else -> {
                         store.maintenance = boot() to android.os.SystemClock.elapsedRealtime() + MAINTENANCE_MS
                         event("MAINTENANCE_STARTED")

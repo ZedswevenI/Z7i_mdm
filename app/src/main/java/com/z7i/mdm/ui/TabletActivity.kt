@@ -3,12 +3,14 @@ package com.z7i.mdm.ui
 import android.os.Bundle
 import android.text.format.DateUtils
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.z7i.mdm.BuildConfig
 import com.z7i.mdm.R
 import com.z7i.mdm.core.ControlResult.Status
+import com.z7i.mdm.core.Mode
 import com.z7i.mdm.core.Store
 import com.z7i.mdm.databinding.ActivityTabletBinding
 import com.z7i.mdm.sync.Mdm
@@ -36,8 +38,8 @@ class TabletActivity : AppCompatActivity() {
         val updated = if (state.lastSyncAt == 0L) getString(R.string.tablet_never) else DateUtils.getRelativeTimeSpanString(state.lastSyncAt, mdm.now(), DateUtils.MINUTE_IN_MILLIS).toString()
         views.status.removeAllViews()
         views.status.addRow(
-            if (state.online) R.drawable.ic_wifi else R.drawable.ic_offline, if (state.online) R.color.good else R.color.warn,
-            getString(R.string.tablet_status), if (state.online) null else getString(R.string.offline_help), getString(if (state.syncing) R.string.syncing else if (state.online) R.string.online else R.string.offline)
+            R.drawable.ic_shield, if (state.online) R.color.good else R.color.warn,
+            getString(R.string.tablet_status), if (state.online) null else getString(R.string.offline_help), getString(if (state.syncing) R.string.syncing else if (state.online) R.string.online else R.string.server_away)
         )
         views.status.addRow(R.drawable.ic_refresh, R.color.ink_soft, getString(R.string.tablet_updated), value = updated)
         views.status.addRow(R.drawable.ic_exam, R.color.ink_soft, getString(R.string.tablet_student), value = state.policy?.student?.name ?: getString(R.string.tablet_nobody))
@@ -49,6 +51,11 @@ class TabletActivity : AppCompatActivity() {
         }
 
         views.controls.removeAllViews()
+        // Students are not told which protections there are or which one is missing
+        val staff = state.decision.mode == Mode.MAINTENANCE
+        views.controlsTitle.isVisible = staff
+        views.controls.isVisible = staff
+        if (!staff) return
         val active = state.controls.count { it.status == Status.APPLIED }
         val failed = state.controls.filter { it.status == Status.FAILED }
         if (failed.isEmpty() && active > 0) views.controls.addRow(R.drawable.ic_check, R.color.good, getString(R.string.protection_ok, active))
