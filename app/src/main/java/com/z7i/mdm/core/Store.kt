@@ -88,6 +88,11 @@ class Store private constructor(context: Context) {
         set(v) {
             prefs.edit().putString("exam_entered", v.enteredId).putStringSet("exam_finished", v.finishedIds.toList().takeLast(50).toSet()).commit()
         }
+    /** The exam that the exam app started, see [AppExam]. */
+    var appExam: Exam?
+        get() = AppExam.parse(prefs.getString("app_exam", null))
+        set(v) { prefs.edit().putString("app_exam", v?.let(AppExam::toText)).commit() }
+
     /** When the exam app was opened. Kept across a restart: Android 16 restarts when an allowed app crashes while it opens. */
     var examLaunches: List<Long>
         get() = prefs.getString("exam_launches", "")!!.split(',').mapNotNull(String::toLongOrNull)

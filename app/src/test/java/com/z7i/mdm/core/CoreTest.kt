@@ -94,6 +94,22 @@ class CoreTest {
         assertNull("battery unknown", kind(hour, Int.MIN_VALUE))
     }
 
+    @Test fun `an exam started by the app locks until it is handed in`() {
+        with(AppExam) {
+            val own = AppExam.create("app-1", "Physics", "app.exam", 60, t0)
+            assertEquals(own, AppExam.parse(AppExam.toText(own)))
+            assertNull(AppExam.parse("nonsense"))
+            val p = policy().with(own)
+            fun at(now: Long, m: ExamMemory) = mode(p, now, m)
+            at(t0 + 1, ExamMemory("app-1")).let { assertEquals(Mode.EXAM, it.mode); assertEquals(setOf("app.exam"), Rules.of(it, p).allowed) }
+            assertEquals("time over, not handed in", Mode.EXAM, at(t0 + 90 * 60_000, ExamMemory("app-1")).mode)
+            assertEquals("handed in", Mode.CLASSROOM, at(t0 + 1, ExamMemory(null, setOf("app-1"))).mode)
+            assertEquals("forgotten", Mode.CLASSROOM, at(t0 + 121 * 60_000, ExamMemory("app-1")).mode)
+            assertEquals("a lock by the school comes first", Mode.LOCKED, mode(policy(locked = true).with(own), t0 + 1, ExamMemory("app-1")).mode)
+            assertEquals(480, (AppExam.create("x", "", "a", 9999, 0).endsAt / 60_000).toInt())
+        }
+    }
+
     @Test fun `app data is deleted once, when staff ask or after an update`() {
         fun facts(first: Long = 100, last: Long = 100, sha: String? = "new", doneAt: Long = 0, doneSha: String? = null) = AppRefresh.Facts(first, last, sha, doneAt, doneSha)
         assertEquals(AppRefresh.Reason.STAFF, AppRefresh.due(200, false, facts()))

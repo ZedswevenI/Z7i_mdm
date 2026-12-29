@@ -17,6 +17,7 @@ import android.os.Looper
 import android.util.Log
 import com.z7i.mdm.LauncherActivity
 import com.z7i.mdm.core.*
+import com.z7i.mdm.core.AppExam.with
 import com.z7i.mdm.core.ControlResult.Status
 import com.z7i.mdm.enforce.AppControl
 import com.z7i.mdm.enforce.Enforcer
@@ -83,7 +84,7 @@ class Mdm private constructor(private val context: Context) {
     }
 
     fun now() = clock.now()
-    private fun decide() = clock.now().let { ModeEngine.decide(store.policy, store.exam, maintenanceUntil(it), it, clock.certain()) }
+    private fun decide() = clock.now().let { ModeEngine.decide(store.policy?.with(store.appExam), store.exam, maintenanceUntil(it), it, clock.certain()) }
 
     private fun boot() = android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0)
     private fun maintenanceUntil(now: Long) = store.maintenance.let { (boot, end) -> if (boot == boot()) now + end - android.os.SystemClock.elapsedRealtime() else 0 }
@@ -245,7 +246,40 @@ class Mdm private constructor(private val context: Context) {
         main.post { done(result) }
     }
 
+    /**
+     * The exam app says that the student begins a paper. The strict exam rules apply before this returns. They stay even if one
+     * of them could not be switched on: keeping a whole class from its exam would be worse, and staff see what is missing.
+     */
+    fun startFromApp(callingPackages: Set<String>, title: String, minutes: Int): Boolean {
+        val answer = worker.submit(java.util.concurrent.Callable {
+            val p = store.policy ?: return@Callable false
+            val app = p.examApps.firstOrNull { it in callingPackages && it in p.classroom.packages } ?: return@Callable false
+            val decision = decide()
+            // Opened again after a crash or restart: the same exam goes on
+            if (decision.mode == Mode.EXAM) return@Callable decision.exam?.packageName == app
+            if (decision.mode != Mode.CLASSROOM && decision.mode != Mode.AFTER_HOURS) return@Callable false
+            val exam = AppExam.create("app-" + java.util.UUID.randomUUID(), title, app, minutes, clock.now())
+            store.appExam = exam
+            store.exam = store.exam.copy(enteredId = exam.id)
+            store.examLaunches = emptyList()
+            guarded { applyNow() }
+            val missing = Readiness.missing(Readiness.facts(context, exam, store.controls, null, null, clock.isConfirmed(), true))
+            event("EXAM_STARTED", "examId" to exam.id, "title" to exam.title, "by" to app, "missing" to missing.joinToString(",").take(300))
+            state.value.decision.mode == Mode.EXAM
+        })
+        sync()
+        return try { answer.get(15, java.util.concurrent.TimeUnit.SECONDS) } catch (e: Exception) { false }
+    }
+
+    /** Staff end the exam that is running now. */
+    fun endExam(): Boolean {
+        val exam = state.value.decision.takeIf { it.mode == Mode.EXAM }?.exam ?: return false
+        worker.execute { guarded { finish(exam.id, "staff"); applyNow() } }
+        return true
+    }
+
     private fun finish(examId: String, by: String) {
+        if (store.appExam?.id == examId) store.appExam = null
         store.exam = store.exam.let { ExamMemory(null, it.finishedIds + examId) }
         event("EXAM_COMPLETED", "examId" to examId, "by" to by)
     }

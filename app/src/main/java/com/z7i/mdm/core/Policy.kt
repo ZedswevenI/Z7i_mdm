@@ -53,7 +53,9 @@ data class Policy(
     /** Google account ids of the school. After a reset with the hardware buttons only these accounts can set the tablet up again. */
     val resetAccounts: List<String> = emptyList(),
     /** Apps that staff want to start fresh, and when they asked for it. */
-    val refreshes: Map<String, Long> = emptyMap()
+    val refreshes: Map<String, Long> = emptyMap(),
+    /** Apps that may start the exam lock themselves, when the student begins a paper. */
+    val examApps: Set<String> = emptySet()
 ) {
     companion object {
         const val TYPE = "mdm-policy"
@@ -85,7 +87,8 @@ data class Policy(
                     Release(it.getString("package"), it.getString("url"), it.getString("sha256"), it.getString("signerSha256"), it.optBoolean("clearOnUpdate"))
                 },
                 resetAccounts = content.optJSONArray("resetAccounts")?.strings().orEmpty(),
-                refreshes = content.optJSONArray("refreshes")?.objects().orEmpty().associate { it.getString("package") to it.getLong("at") }
+                refreshes = content.optJSONArray("refreshes")?.objects().orEmpty().associate { it.getString("package") to it.getLong("at") },
+                examApps = content.optJSONArray("examApps")?.strings().orEmpty().toSet()
             )
         }
 
