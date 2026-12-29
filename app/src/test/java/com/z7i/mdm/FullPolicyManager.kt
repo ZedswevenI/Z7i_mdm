@@ -15,6 +15,14 @@ class FullPolicyManager : ShadowDevicePolicyManager() {
 
     @Implementation fun setScreenCaptureDisabled(admin: ComponentName, disabled: Boolean) { captureBlocked = disabled }
     @Implementation fun getScreenCaptureDisabled(admin: ComponentName?): Boolean = captureBlocked
+    /** How often each app was told about its settings. */
+    val told = mutableMapOf<String, Int>()
+
+    @Implementation public override fun setApplicationRestrictions(admin: ComponentName, packageName: String, settings: android.os.Bundle) {
+        told.merge(packageName, 1, Int::plus)
+        super.setApplicationRestrictions(admin, packageName, settings)
+    }
+
     @Implementation fun setSecureSetting(admin: ComponentName, name: String, value: String?) {
         android.provider.Settings.Secure.putString(org.robolectric.RuntimeEnvironment.getApplication().contentResolver, name, value)
     }

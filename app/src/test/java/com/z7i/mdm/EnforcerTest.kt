@@ -91,12 +91,13 @@ class EnforcerTest {
 
     @Test fun `an app is not told again about settings it already has`() {
         apply(Mode.CLASSROOM)
-        val first = dpm.getApplicationRestrictions(admin, "app.learn")
-        assertEquals("E1", first.getString("enrollmentNumber"))
+        val told = org.robolectric.shadow.api.Shadow.extract<FullPolicyManager>(dpm).told
+        assertEquals("E1", dpm.getApplicationRestrictions(admin, "app.learn").getString("enrollmentNumber"))
         apply(Mode.CLASSROOM)
-        assertSame(first, dpm.getApplicationRestrictions(admin, "app.learn"))
+        assertEquals(1, told["app.learn"])
         apply(Mode.CLASSROOM, policy().copy(student = Student("Ravi", "E2")))
         assertEquals("E2", dpm.getApplicationRestrictions(admin, "app.learn").getString("enrollmentNumber"))
+        assertEquals(2, told["app.learn"])
     }
 
     @Test fun `applying the same rules again changes nothing`() {
