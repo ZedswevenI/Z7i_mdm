@@ -183,4 +183,5 @@
     <string name="pin_ok">OK</string>
     <string name="pin_forgot">Forgot PIN?</string>
     <string name="pin_reset_title">Reset the student’s PIN</string>
+    <string name="portal_blocked">This Wi-Fi needs a sign-in page, which is not available now. Choose another network or ask your teacher.</string>
 </resources>

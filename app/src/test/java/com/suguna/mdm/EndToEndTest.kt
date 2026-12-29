@@ -165,6 +165,10 @@ class EndToEndTest {
         restarted.useCode("maintenance", code) { results += it }
         mode(restarted, Mode.MAINTENANCE)
         restarted.endMaintenance(); mode(restarted, Mode.CLASSROOM)
+        var again: Mdm.CodeResult? = null
+        restarted.useCode("maintenance", code) { again = it }
+        assertEquals("a code works only once", Mdm.CodeResult.WRONG, until("second use") { again })
+        assertEquals(Mode.CLASSROOM, restarted.state.value.decision.mode)
 
         // A policy meant for another tablet, or an old one, is not accepted
         assertFalse(store.acceptPolicy(staff("foreignPolicy").getString("envelope")))

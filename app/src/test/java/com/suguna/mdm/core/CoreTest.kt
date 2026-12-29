@@ -94,6 +94,9 @@ class CoreTest {
         assertNull("battery unknown", kind(hour, Int.MIN_VALUE))
     }
 
+    @Test fun `no sign-in page, and so no web, during exams and while locked`() =
+        assertEquals(setOf(Mode.EXAM, Mode.EXAM_READY, Mode.LOCKED), Mode.values().filterNot { it.allowsSignInPage }.toSet())
+
     @Test fun `lock and maintenance come before an exam`() {
         val inside = ExamMemory("e")
         assertEquals(Mode.LOCKED, mode(policy(listOf(exam()), locked = true), t0 + 1, inside).mode)

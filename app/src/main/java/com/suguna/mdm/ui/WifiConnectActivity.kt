@@ -62,7 +62,7 @@ class WifiConnectActivity : AppCompatActivity() {
         views.networks.layoutManager = LinearLayoutManager(this)
         views.networks.adapter = Adapter()
         views.other.setOnClickListener { ask(null) }
-        views.signIn.setOnClickListener { wifi.wifiNetwork()?.let { startActivity(Intent(this, PortalActivity::class.java).putExtra(PortalActivity.NETWORK, it)) } }
+        views.signIn.setOnClickListener { if (mayBrowse()) wifi.wifiNetwork()?.let { startActivity(Intent(this, PortalActivity::class.java).putExtra(PortalActivity.NETWORK, it)) } }
         com.suguna.mdm.sync.Mdm.get(this).enforcer.grantOwnPermissions()
     }
 
@@ -81,6 +81,8 @@ class WifiConnectActivity : AppCompatActivity() {
         handler.removeCallbacksAndMessages(null)
         super.onStop()
     }
+
+    private fun mayBrowse() = com.suguna.mdm.sync.Mdm.get(this).state.value.decision.mode.allowsSignInPage
 
     private fun search() {
         val location = getSystemService(LocationManager::class.java)
@@ -103,10 +105,10 @@ class WifiConnectActivity : AppCompatActivity() {
             views.progress.isInvisible = true
         }
         if (attempt != null) return
-        views.signIn.isVisible = internet == Internet.SIGN_IN
+        views.signIn.isVisible = internet == Internet.SIGN_IN && mayBrowse()
         when (internet) {
             Internet.WORKS -> if (current != null) message(getString(R.string.wifi_ok, current.name))
-            Internet.SIGN_IN -> message(getString(R.string.portal_needed))
+            Internet.SIGN_IN -> message(getString(if (mayBrowse()) R.string.portal_needed else R.string.portal_blocked))
             Internet.NONE -> message(getString(R.string.wifi_no_internet))
             null -> if (items.isEmpty()) message(getString(if (views.progress.isInvisible) R.string.wifi_none else R.string.wifi_searching)) else if (views.messageText.text == getString(R.string.wifi_none)) views.message.isVisible = false
         }

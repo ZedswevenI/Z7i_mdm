@@ -94,6 +94,10 @@ class Store private constructor(context: Context) {
     var failedCodes: Int
         get() = prefs.getInt("code_failures", 0)
         set(v) { prefs.edit().putInt("code_failures", v).commit() }
+    /** A staff code works once, so a student who saw it being typed gains nothing. */
+    var usedCodes: Set<String>
+        get() = prefs.getStringSet("codes_used", emptySet())!!.toSet()
+        set(v) { prefs.edit().putStringSet("codes_used", v).commit() }
     var codesBlockedUntil: Long
         get() = prefs.getLong("code_block", 0)
         set(v) { prefs.edit().putLong("code_block", v).commit() }
