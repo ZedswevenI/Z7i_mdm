@@ -16,6 +16,7 @@ class FullPolicyManager : ShadowDevicePolicyManager() {
     @Implementation fun setScreenCaptureDisabled(admin: ComponentName, disabled: Boolean) { captureBlocked = disabled }
     @Implementation fun getScreenCaptureDisabled(admin: ComponentName?): Boolean = captureBlocked
     private var usbData = true
+    @Implementation fun setSystemSetting(admin: ComponentName, setting: String, value: String) { android.provider.Settings.System.putInt(org.robolectric.RuntimeEnvironment.getApplication().contentResolver, setting, value.toInt()) }
     @Implementation(minSdk = 31) fun canUsbDataSignalingBeDisabled(): Boolean = true
     @Implementation(minSdk = 31) fun setUsbDataSignalingEnabled(enabled: Boolean) { usbData = enabled }
     @Implementation(minSdk = 31) public override fun isUsbDataSignalingEnabled(): Boolean = usbData

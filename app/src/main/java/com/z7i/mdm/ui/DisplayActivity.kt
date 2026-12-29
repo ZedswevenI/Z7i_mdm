@@ -30,7 +30,6 @@ class DisplayActivity : AppCompatActivity() {
             val on = Display.reading(this)
             views.warmthLabel.isVisible = on
             views.warmth.isVisible = on
-            views.readingNote.isVisible = on && !Display.coversEveryApp
         }
         views.reading.isChecked = Display.reading(this)
         views.reading.setOnCheckedChangeListener { _, on -> Display.setReading(this, on); showReading() }

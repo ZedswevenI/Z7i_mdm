@@ -47,7 +47,6 @@ class DisplayTest {
         assertNull(own())
         screen.findViewById<View>(R.id.reading).performClick()
         assertNotNull(own())
-        assertTrue(screen.findViewById<View>(R.id.readingNote).visibility == View.VISIBLE)
 
         val service = Robolectric.buildService(MdmAccessibilityService::class.java).create().get()
         AccessibilityService::class.java.getDeclaredMethod("onServiceConnected").apply { isAccessible = true }.invoke(service)

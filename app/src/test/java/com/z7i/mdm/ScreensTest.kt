@@ -139,8 +139,23 @@ abstract class Screens(private val sizes: Map<String, String>) {
 
     @Test fun home() { state(Mode.CLASSROOM); draw("home", LauncherActivity::class.java); done() }
     @Test fun homeCharging() {
-        shadowOf(app.getSystemService(android.os.BatteryManager::class.java)).setIsCharging(true)
-        state(Mode.CLASSROOM); draw("home-charging", LauncherActivity::class.java); done()
+        // A computer charges so slowly that Android itself says it is not charging
+        shadowOf(app.getSystemService(android.os.BatteryManager::class.java)).setIsCharging(false)
+        app.sendStickyBroadcast(android.content.Intent(android.content.Intent.ACTION_BATTERY_CHANGED).putExtra(android.os.BatteryManager.EXTRA_PLUGGED, android.os.BatteryManager.BATTERY_PLUGGED_USB))
+        state(Mode.CLASSROOM); draw("home-charging", LauncherActivity::class.java) { assertTrue(it.findViewById<View>(R.id.battery).contentDescription.startsWith("Charging")) }; done()
+    }
+    @Test @Config(shadows = [FullPolicyManager::class]) fun screenStaysOn() {
+        fun timeout() = android.provider.Settings.System.getInt(app.contentResolver, android.provider.Settings.System.SCREEN_OFF_TIMEOUT, 0)
+        com.z7i.mdm.ui.Display.start(app)
+        state(Mode.CLASSROOM)
+        Robolectric.buildActivity(LauncherActivity::class.java).use { c ->
+            val home = c.setup().get()
+            assertEquals(180_000, timeout())
+            fun open(name: String) = LauncherActivity::class.java.getDeclaredMethod("start", String::class.java, View::class.java).apply { isAccessible = true }.invoke(home, name, null)
+            open("app.n0"); assertEquals(1_800_000, timeout())
+            c.pause().resume(); assertEquals(180_000, timeout())
+            state(Mode.EXAM, e = exam); open("app.n0"); assertEquals("never dark in an exam", Int.MAX_VALUE, timeout())
+        }
     }
     @Test fun homeWithExam() { state(Mode.CLASSROOM, e = exam); draw("home-exam", LauncherActivity::class.java); done() }
     @Test fun homeEmptyOffline() { state(Mode.CLASSROOM, policy(0), online = false); draw("home-empty", LauncherActivity::class.java); done() }

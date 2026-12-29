@@ -12,6 +12,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.z7i.mdm.service.MdmAccessibilityService
+import com.z7i.mdm.sync.Mdm
 import java.lang.ref.WeakReference
 
 /** What the student chose for light, dark and reading mode. The school's rules do not depend on it. */
@@ -20,13 +21,21 @@ object Display {
         LIGHT(AppCompatDelegate.MODE_NIGHT_NO), DARK(AppCompatDelegate.MODE_NIGHT_YES), TABLET(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
     }
 
+    /** On our own screens. */
+    const val HOME_TIMEOUT_MS = 3 * 60_000
+    /** While an app is open: long enough to read or watch, but a forgotten tablet does not stay open and run empty. */
+    const val APP_TIMEOUT_MS = 30 * 60_000
+
     private var visible = WeakReference<Activity>(null)
     private fun prefs(c: Context) = c.getSharedPreferences("display", Context.MODE_PRIVATE)
 
     fun start(app: Application) {
         AppCompatDelegate.setDefaultNightMode(theme(app).night)
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityResumed(a: Activity) { visible = WeakReference(a); paint(a); hideSystemBar(a) }
+            override fun onActivityResumed(a: Activity) {
+                visible = WeakReference(a); paint(a); hideSystemBar(a)
+                runCatching { Mdm.get(a).enforcer.setScreenTimeout(HOME_TIMEOUT_MS) }
+            }
             override fun onActivityPaused(a: Activity) { if (visible.get() === a) visible.clear() }
             override fun onActivityCreated(a: Activity, b: Bundle?) = Unit
             override fun onActivityStarted(a: Activity) = Unit

@@ -10,7 +10,7 @@ import com.z7i.mdm.sync.Mdm
 /** Asks for a code only staff can create. [purpose] is "exam" or "maintenance". */
 fun Activity.askStaffCode(purpose: String, title: Int, accepted: () -> Unit = {}) {
     val views = DialogCodeBinding.inflate(layoutInflater)
-    val dialog = MaterialAlertDialogBuilder(this).setTitle(title).setMessage(R.string.staff_code_help).setView(views.root)
+    val dialog = MaterialAlertDialogBuilder(this).setTitle(title).setView(views.root)
         .setPositiveButton(R.string.continue_, null).setNegativeButton(R.string.cancel, null).create()
     dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
     fun submit() {

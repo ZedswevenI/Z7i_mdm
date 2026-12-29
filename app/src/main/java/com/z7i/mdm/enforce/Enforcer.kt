@@ -208,6 +208,12 @@ class Enforcer(private val context: Context, /** Leaves USB open for the compute
         dpm.setSystemSetting(admin, Settings.System.SCREEN_BRIGHTNESS, (percent.coerceIn(5, 100) * 255 / 100).toString())
     }
 
+    /** How long the screen stays on without a touch. Going dark means typing the PIN again. */
+    fun setScreenTimeout(ms: Int) {
+        if (!isDeviceOwner || Build.VERSION.SDK_INT < 28) return
+        if (Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, 0) != ms) dpm.setSystemSetting(admin, Settings.System.SCREEN_OFF_TIMEOUT, ms.toString())
+    }
+
     /**
      * Applied during Android setup, before there is a policy or a network. Restrictions only:
      * blocking apps or taking over the home screen here would stop the setup from finishing.

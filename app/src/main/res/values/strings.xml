@@ -83,12 +83,10 @@
     <string name="protection_ok">All %1$d settings are active</string>
     <string name="protection_failed">Not active</string>
     <string name="protection_unsupported">Not supported by this tablet</string>
-    <string name="privacy_note">Your school can see the battery level and when the tablet was last online. Z7i MDM does not send what you type, your messages or the names of Wi-Fi networks. Staff can ask for the location of a lost tablet, and for a picture of the screen when helping you, but never during an exam.</string>
     <string name="staff_access">Staff access</string>
     <string name="staff_code">8-digit staff code</string>
     <string name="staff_code_wrong">That code is not right.</string>
     <string name="staff_code_wait">Too many attempts. Try again later.</string>
-    <string name="staff_code_help">Staff can create this code for this tablet. It works without internet.</string>
 
     <string name="enroll_title">Set up this tablet</string>
     <string name="enroll_body">Enter the enrolment code from your school’s administrator.</string>
@@ -155,14 +153,11 @@
     <string name="institute_word" translatable="false">INSTITUTE</string>
     <string name="display_title">Display</string>
     <string name="theme_title">Appearance</string>
-    <string name="theme_note">For Z7i MDM. Other apps use their own setting.</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_tablet">Auto</string>
     <string name="reading_title">Reading mode</string>
-    <string name="reading_help">Warmer colours with less blue light, for long reading.</string>
     <string name="reading_warmth">Warmth</string>
-    <string name="reading_note">Works only on Z7i MDM’s own screens for now. Staff can switch on the Z7i MDM service in accessibility settings to use it in every app.</string>
     <string name="wifi_spoken">Wi-Fi. %1$s</string>
     <string name="pin_enter">Enter your PIN</string>
     <string name="pin_choose">Choose a PIN with 4 to 6 digits. Only you should know it.</string>

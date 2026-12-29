@@ -5,6 +5,7 @@ import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.BatteryManager
 import com.z7i.mdm.R
+import com.z7i.mdm.core.isPluggedIn
 import com.z7i.mdm.core.ControlResult
 import com.z7i.mdm.core.ControlResult.Status
 import com.z7i.mdm.core.Exam
@@ -61,7 +62,7 @@ object Readiness {
             examAppReady = installed && release != null && release.sha256 == installedSha,
             displays = context.getSystemService(DisplayManager::class.java).displays.size,
             battery = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY),
-            charging = battery.isCharging,
+            charging = context.isPluggedIn(),
             clockConfirmed = clockConfirmed,
             policyFresh = policyFresh,
             developmentBuild = com.z7i.mdm.BuildConfig.DEBUG

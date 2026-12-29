@@ -15,6 +15,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.z7i.mdm.LauncherActivity
+import com.z7i.mdm.core.isPluggedIn
 import com.z7i.mdm.core.*
 import com.z7i.mdm.core.AppExam.with
 import com.z7i.mdm.core.ControlResult.Status
@@ -150,7 +151,7 @@ class Mdm private constructor(private val context: Context) {
 
     fun chargeReminder(): ChargeReminder? {
         val battery = context.getSystemService(BatteryManager::class.java)
-        return ChargeReminder.of(state.value.policy?.exams.orEmpty(), store.exam.finishedIds, battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY), battery.isCharging, clock.now(), ZoneId.systemDefault())
+        return ChargeReminder.of(state.value.policy?.exams.orEmpty(), store.exam.finishedIds, battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY), context.isPluggedIn(), clock.now(), ZoneId.systemDefault())
     }
 
     /**

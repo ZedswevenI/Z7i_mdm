@@ -31,6 +31,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
 import com.z7i.mdm.adapter.AppAdapter
 import com.z7i.mdm.adapter.LauncherApp
+import com.z7i.mdm.core.isPluggedIn
 import com.z7i.mdm.core.Exam
 import com.z7i.mdm.core.Mode
 import com.z7i.mdm.core.Rules
@@ -308,6 +309,8 @@ class LauncherActivity : AppCompatActivity() {
         val options = if (Build.VERSION.SDK_INT >= 28 && getSystemService(DevicePolicyManager::class.java).isLockTaskPermitted(name)) (from?.let { ActivityOptions.makeScaleUpAnimation(it, 0, 0, it.width, it.height) } ?: ActivityOptions.makeBasic()).setLockTaskEnabled(true).toBundle() else null
         try {
             startActivity(requireNotNull(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options)
+            // In an exam the screen never goes dark by itself
+            runCatching { mdm.enforcer.setScreenTimeout(if (mdm.state.value.decision.mode == Mode.EXAM) Int.MAX_VALUE else com.z7i.mdm.ui.Display.APP_TIMEOUT_MS) }
         } catch (e: Exception) {
             Log.w(TAG, "$name did not open: ${e.javaClass.simpleName}")
             Toast.makeText(this, R.string.app_unavailable, Toast.LENGTH_LONG).show()
@@ -345,7 +348,7 @@ class LauncherActivity : AppCompatActivity() {
         views.date.text = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"), now)
         val level = getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
         views.charge.isVisible = mdm.chargeReminder() != null
-        val charging = getSystemService(BatteryManager::class.java).isCharging
+        val charging = isPluggedIn()
         views.battery.text = getString(R.string.battery, level)
         // Shape and colour, because not everybody sees red and green
         val color = getColor(if (charging) R.color.good else if (level <= 20) R.color.bad else if (views.wallpaper.isVisible) R.color.ink else R.color.ink_soft)
