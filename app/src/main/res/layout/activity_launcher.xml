@@ -5,7 +5,7 @@
     <View android:id="@+id/wallpaperScrim" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/scrim" android:visibility="gone" />
 
     <!-- The institute's name, part of the background -->
-    <include layout="@layout/institute" />
+    <include android:id="@+id/mark" layout="@layout/institute" />
 
     <LinearLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:fitsSystemWindows="true">
 

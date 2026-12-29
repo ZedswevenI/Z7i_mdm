@@ -22,7 +22,7 @@ import com.z7i.mdm.core.Rules
 import com.z7i.mdm.core.Store
 
 /** Makes the tablet match the rules, then reads every setting back. Only a confirmed setting counts as applied. */
-class Enforcer(private val context: Context) {
+class Enforcer(private val context: Context, /** Leaves USB open for the computer the tablet is tested from. Never in a version for students. */ private val development: Boolean = BuildConfig.DEBUG) {
     private val dpm = context.getSystemService(DevicePolicyManager::class.java)
     private val users = context.getSystemService(android.os.UserManager::class.java)
     private val admin = ComponentName(context, MdmDeviceAdminReceiver::class.java)
@@ -119,7 +119,7 @@ class Enforcer(private val context: Context) {
             when {
                 Build.VERSION.SDK_INT < (Rules.SINCE[name] ?: 0) -> ControlResult("restrict.$name", UNSUPPORTED, "Needs Android API ${Rules.SINCE[name]}")
                 // Otherwise a development build would cut off the computer it is tested from
-                name == DEBUGGING && BuildConfig.DEBUG -> ControlResult("restrict.$name", UNSUPPORTED, "Left open in development builds")
+                name == DEBUGGING && development -> ControlResult("restrict.$name", UNSUPPORTED, "Left open in development builds")
                 else -> {
                     if (wanted) dpm.addUserRestriction(admin, name) else dpm.clearUserRestriction(admin, name)
                     // What is really in force on the tablet. Another part of Android may keep a restriction we gave up
@@ -180,9 +180,10 @@ class Enforcer(private val context: Context) {
     }
 
     private fun usb(rules: Rules): ControlResult {
-        if (Build.VERSION.SDK_INT < 31 || !dpm.canUsbDataSignalingBeDisabled()) return ControlResult("usb", UNSUPPORTED, "The tablet cannot switch off USB data; file transfer is still blocked")
-        if (BuildConfig.DEBUG) return ControlResult("usb", UNSUPPORTED, "Left open in development builds")
-        val allowed = rules.mode != Mode.EXAM && rules.mode != Mode.EXAM_READY
+        if (Build.VERSION.SDK_INT < 31 || !dpm.canUsbDataSignalingBeDisabled()) return ControlResult("usb", UNSUPPORTED, "This tablet cannot switch off USB completely; files, storage and debugging are still blocked")
+        if (development) return ControlResult("usb", UNSUPPORTED, "Left open in development builds")
+        // A cable only charges. Staff can use USB while they work on the tablet
+        val allowed = rules.mode == Mode.MAINTENANCE
         dpm.isUsbDataSignalingEnabled = allowed
         return ControlResult("usb", if (dpm.isUsbDataSignalingEnabled == allowed) APPLIED else FAILED)
     }
@@ -213,7 +214,7 @@ class Enforcer(private val context: Context) {
      */
     fun applyBaseline() {
         if (!isDeviceOwner) return
-        Rules.STUDENT.filter { Build.VERSION.SDK_INT >= (Rules.SINCE[it] ?: 0) && !(it == DEBUGGING && BuildConfig.DEBUG) }
+        Rules.STUDENT.filter { Build.VERSION.SDK_INT >= (Rules.SINCE[it] ?: 0) && !(it == DEBUGGING && development) }
             .forEach { runCatching { dpm.addUserRestriction(admin, it) } }
     }
 

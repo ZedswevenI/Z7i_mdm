@@ -89,6 +89,19 @@ class EnforcerTest {
         }
     }
 
+    @Test fun `in the version for students a cable only charges`() {
+        fun run(mode: Mode) = Enforcer(app, development = false).apply(Decision(mode, exam.takeIf { mode == Mode.EXAM }), policy())
+        fun closed() = active(UserManager.DISALLOW_DEBUGGING_FEATURES) && active(UserManager.DISALLOW_USB_FILE_TRANSFER) && active(UserManager.DISALLOW_MOUNT_PHYSICAL_MEDIA)
+        fun data() = android.os.Build.VERSION.SDK_INT >= 31 && dpm.isUsbDataSignalingEnabled
+        for (mode in listOf(Mode.CLASSROOM, Mode.EXAM, Mode.LOCKED, Mode.UNASSIGNED)) {
+            assertEquals("$mode", emptyList<String>(), failures(run(mode)))
+            assertTrue("$mode", closed() && !data())
+        }
+        run(Mode.MAINTENANCE)
+        assertFalse("staff", closed())
+        if (android.os.Build.VERSION.SDK_INT >= 31) assertTrue(data())
+    }
+
     @Test fun `approved apps cannot be uninstalled, except by staff`() {
         fun kept() = dpm.isUninstallBlocked(admin, "app.learn")
         apply(Mode.CLASSROOM); assertTrue(kept())

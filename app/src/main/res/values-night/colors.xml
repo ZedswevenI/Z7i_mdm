@@ -11,5 +11,5 @@
     <color name="good">#6FCF9B</color>
     <color name="warn">#E9B565</color>
     <color name="bad">#FF6B61</color>
-    <color name="scrim">#B30F1013</color>
+    <color name="scrim">#850F1013</color>
 </resources>

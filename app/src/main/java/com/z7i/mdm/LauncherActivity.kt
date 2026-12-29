@@ -21,6 +21,9 @@ import android.util.Log
 import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -72,6 +75,12 @@ class LauncherActivity : AppCompatActivity() {
         mdm = Mdm.get(this)
         views = ActivityLauncherBinding.inflate(layoutInflater)
         setContentView(views.root)
+        // The wallpaper reaches behind the system's buttons; the institute's name stays above them
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        for (mark in listOf(views.mark.root, views.pin.institute.root)) ViewCompat.setOnApplyWindowInsetsListener(mark) { v, insets ->
+            v.translationY = -insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom.toFloat()
+            insets
+        }
         preparing = savedInstanceState?.getString("preparing")
         pinScreen = PinScreen(this, views.pin, mdm) { mdm.reconcile(); show(mdm.state.value) }
         // This is the home screen: there is nothing to go back to
@@ -339,7 +348,7 @@ class LauncherActivity : AppCompatActivity() {
         val charging = getSystemService(BatteryManager::class.java).isCharging
         views.battery.text = getString(R.string.battery, level)
         // Shape and colour, because not everybody sees red and green
-        val color = getColor(if (charging) R.color.good else if (level <= 20) R.color.bad else R.color.ink_soft)
+        val color = getColor(if (charging) R.color.good else if (level <= 20) R.color.bad else if (views.wallpaper.isVisible) R.color.ink else R.color.ink_soft)
         views.battery.setTextColor(color)
         views.battery.setCompoundDrawablesRelativeWithIntrinsicBounds(if (charging) R.drawable.ic_charging else R.drawable.ic_battery, 0, 0, 0)
         views.battery.compoundDrawableTintList = ColorStateList.valueOf(color)
@@ -365,6 +374,9 @@ class LauncherActivity : AppCompatActivity() {
             views.wallpaper.setImageBitmap(image)
             views.wallpaper.isVisible = image != null
             views.wallpaperScrim.isVisible = image != null
+            // Soft grey is hard to read on a picture
+            views.date.setTextColor(getColor(if (image != null) R.color.ink else R.color.ink_soft))
+            showTime()
         }
     }
 
