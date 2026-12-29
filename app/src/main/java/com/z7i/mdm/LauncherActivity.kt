@@ -15,7 +15,6 @@ import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import android.provider.Settings
 import android.text.format.DateFormat
 import android.util.Log
@@ -33,6 +32,7 @@ import com.z7i.mdm.adapter.LauncherApp
 import com.z7i.mdm.core.Exam
 import com.z7i.mdm.core.Mode
 import com.z7i.mdm.core.Rules
+import com.z7i.mdm.core.Store
 import com.z7i.mdm.databinding.ActivityLauncherBinding
 import com.z7i.mdm.exam.Check
 import com.z7i.mdm.exam.Readiness
@@ -61,7 +61,7 @@ class LauncherActivity : AppCompatActivity() {
     private var starting = false
     /** The exam whose checks are on the screen now. */
     private var checkedExam: String? = null
-    private var launches = ArrayDeque<Long>()
+    private val store by lazy { Store.get(this) }
 
     private val ticker = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = showTime()
@@ -244,25 +244,24 @@ class LauncherActivity : AppCompatActivity() {
             starting = false
             preparing = null
             when (result) {
-                is ExamStart.Started -> { launches.clear(); openExam(result.exam) }
+                is ExamStart.Started -> { store.examLaunches = emptyList(); openExam(result.exam) }
                 is ExamStart.Refused -> mdm.state.value.decision.exam?.let { preparing = it.id; showChecks(it, mdm.state.value.decision.mode == Mode.EXAM_READY, result.checks) } ?: show(mdm.state.value)
             }
         }
     }
 
     private fun openExam(exam: Exam) {
-        launches.addLast(SystemClock.elapsedRealtime())
-        if (launches.size > 10) launches.removeFirst()
+        store.examLaunches += mdm.now()
         start(exam.packageName)
     }
 
-    /** If the exam app crashed or was left, go straight back. After three times in a minute the student decides, so it cannot loop. */
+    /** If the exam app crashed or was left, go straight back. After three times in five minutes the student decides, so it cannot loop. */
     private fun returnToExam() {
         val decision = mdm.state.value.decision
         val exam = decision.exam ?: return
         if (decision.mode != Mode.EXAM || starting) return
         mdm.event("EXAM_INTERRUPTED", "reason" to "left_exam_app", "examId" to exam.id)
-        if (launches.count { SystemClock.elapsedRealtime() - it < 60_000 } < 3) views.root.postDelayed({ if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) openExam(exam) }, 600)
+        if (store.examLaunches.count { mdm.now() - it in 0..300_000 } < 3) views.root.postDelayed({ if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) openExam(exam) }, 600)
     }
 
     /** Notes copied before the exam must not be pasted into it. Android only allows this to the app on the screen. */
@@ -301,7 +300,8 @@ class LauncherActivity : AppCompatActivity() {
 
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) { runOnUiThread(::showNetwork) }
-        override fun onLost(n: Network) { runOnUiThread(::showNetwork) }
+        // Android may still name the lost network for a moment
+        override fun onLost(n: Network) { views.root.post(::showNetwork); views.root.postDelayed(::showNetwork, 1000) }
     }
 
     /** The internet as Android sees it. Whether the school's server answers is another matter, shown under "This tablet". */
@@ -314,6 +314,9 @@ class LauncherActivity : AppCompatActivity() {
         views.connection.isVisible = problem != null && resources.getBoolean(R.bool.wide)
         views.wifi.contentDescription = getString(R.string.wifi_spoken, getString(problem ?: R.string.online))
         views.wifi.setImageResource(if (c == null) R.drawable.ic_offline else R.drawable.ic_wifi)
+        val color = getColor(if (c == null) R.color.bad else if (problem != null) R.color.warn else R.color.good)
+        views.wifi.imageTintList = ColorStateList.valueOf(color)
+        views.connection.setTextColor(color)
     }
 
     private fun showTime() {
@@ -323,8 +326,13 @@ class LauncherActivity : AppCompatActivity() {
         val level = getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
         views.charge.isVisible = mdm.chargeReminder() != null
         val charging = getSystemService(BatteryManager::class.java).isCharging
-        views.battery.text = getString(if (charging) R.string.battery_charging else R.string.battery, level)
-        views.battery.contentDescription = getString(R.string.battery_spoken, level)
+        views.battery.text = getString(R.string.battery, level)
+        // Shape and colour, because not everybody sees red and green
+        val color = getColor(if (charging) R.color.good else if (level <= 20) R.color.bad else R.color.ink_soft)
+        views.battery.setTextColor(color)
+        views.battery.setCompoundDrawablesRelativeWithIntrinsicBounds(if (charging) R.drawable.ic_charging else R.drawable.ic_battery, 0, 0, 0)
+        views.battery.compoundDrawableTintList = ColorStateList.valueOf(color)
+        views.battery.contentDescription = getString(if (charging) R.string.battery_charging else R.string.battery_spoken, level)
     }
 
     private var wallpaperAt = -1L

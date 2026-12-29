@@ -39,7 +39,8 @@ android {
 
     defaultConfig {
         applicationId = "com.z7i.mdm"
-        minSdk = 26
+        // The school's Samsung tablets run Android 11 or newer
+        minSdk = 30
         targetSdk = 34
         versionCode = 20
         versionName = "2.0"

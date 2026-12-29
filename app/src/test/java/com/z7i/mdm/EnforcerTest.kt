@@ -23,7 +23,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33, 34], shadows = [FullPolicyManager::class])
+@Config(sdk = [30, 31, 32, 33, 34], shadows = [FullPolicyManager::class])
 class EnforcerTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val dpm = app.getSystemService(DevicePolicyManager::class.java)

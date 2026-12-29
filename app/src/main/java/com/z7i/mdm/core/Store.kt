@@ -88,6 +88,10 @@ class Store private constructor(context: Context) {
         set(v) {
             prefs.edit().putString("exam_entered", v.enteredId).putStringSet("exam_finished", v.finishedIds.toList().takeLast(50).toSet()).commit()
         }
+    /** When the exam app was opened. Kept across a restart: Android 16 restarts when an allowed app crashes while it opens. */
+    var examLaunches: List<Long>
+        get() = prefs.getString("exam_launches", "")!!.split(',').mapNotNull(String::toLongOrNull)
+        set(v) { prefs.edit().putString("exam_launches", v.takeLast(10).joinToString(",")).commit() }
     /** Start of the tablet and time since then. Not a time of day, which could be moved; a restart ends maintenance. */
     var maintenance: Pair<Int, Long>
         get() = prefs.getInt("maintenance_boot", -1) to prefs.getLong("maintenance_end", 0)

@@ -138,6 +138,10 @@ abstract class Screens(private val sizes: Map<String, String>) {
     private fun done() = assertEquals(emptyList<String>(), problems)
 
     @Test fun home() { state(Mode.CLASSROOM); draw("home", LauncherActivity::class.java); done() }
+    @Test fun homeCharging() {
+        shadowOf(app.getSystemService(android.os.BatteryManager::class.java)).setIsCharging(true)
+        state(Mode.CLASSROOM); draw("home-charging", LauncherActivity::class.java); done()
+    }
     @Test fun homeWithExam() { state(Mode.CLASSROOM, e = exam); draw("home-exam", LauncherActivity::class.java); done() }
     @Test fun homeEmptyOffline() { state(Mode.CLASSROOM, policy(0), online = false); draw("home-empty", LauncherActivity::class.java); done() }
     @Test fun examReady() { state(Mode.EXAM_READY, e = exam.copy(startsAt = now - 1000)); draw("exam-ready", LauncherActivity::class.java); done() }
