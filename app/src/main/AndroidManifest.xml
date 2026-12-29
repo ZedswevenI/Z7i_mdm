@@ -11,49 +11,34 @@
     <!-- Package visibility — required for launcher to see all installed apps -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
-    <!-- Required for clearing recent tasks -->
-    <uses-permission android:name="android.permission.GET_TASKS" />
-    <uses-permission android:name="android.permission.REMOVE_TASKS" />
-
     <!-- WiFi scanning requires location permission on Android 8+ -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
-    <!-- Location -->
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-
     <!-- Device admin & system -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.REBOOT" />
-    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="android.permission.SET_WALLPAPER" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:usesCleartextTraffic="${cleartext}"
+        android:usesCleartextTraffic="true"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.SugunaMDM">
+        android:theme="@style/Theme.Mdm">
 
         <!-- Result receiver for silent installs -->
         <receiver android:name=".manager.InstallResultReceiver" android:exported="false">
-            <intent-filter>
-                <action android:name="com.suguna.mdm.INSTALL_COMPLETE" />
-            </intent-filter>
-        </receiver>
+                    </receiver>
 
         <activity
             android:name=".MainActivity"
@@ -75,7 +60,7 @@
             android:name=".provisioning.ProvisioningModeActivity"
             android:exported="true"
             android:permission="android.permission.BIND_DEVICE_ADMIN"
-            android:theme="@style/Theme.SugunaMDM">
+            android:theme="@style/Theme.Mdm">
             <intent-filter>
                 <action android:name="android.app.action.GET_PROVISIONING_MODE" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -85,7 +70,7 @@
             android:name=".provisioning.PolicyComplianceActivity"
             android:exported="true"
             android:permission="android.permission.BIND_DEVICE_ADMIN"
-            android:theme="@style/Theme.SugunaMDM">
+            android:theme="@style/Theme.Mdm">
             <intent-filter>
                 <action android:name="android.app.action.ADMIN_POLICY_COMPLIANCE" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -99,10 +84,7 @@
             android:launchMode="singleTask"
             android:stateNotNeeded="true"
             android:excludeFromRecents="true"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|density"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
-            android:theme="@style/Theme.MdmLauncher"
+            android:configChanges="keyboard|keyboardHidden"
             android:label="@string/launcher_label">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -134,8 +116,6 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
-                <action android:name="android.intent.action.USER_PRESENT" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
@@ -149,14 +129,14 @@
         <service
             android:name=".service.MdmWebSocketService"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="systemExempted" />
 
         <!-- Quick Settings tile — appears near battery/wifi icons in notification shade -->
         <service
             android:name=".tile.WifiTileService"
             android:exported="true"
             android:icon="@drawable/ic_qs_wifi"
-            android:label="MDM Wi-Fi"
+            android:label="@string/wifi_title"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -167,10 +147,26 @@
         <activity
             android:name=".ui.WifiConnectActivity"
             android:exported="false"
-            android:theme="@style/Theme.AppCompat.DayNight.NoActionBar"
             android:windowSoftInputMode="adjustPan"
             android:excludeFromRecents="true"
             android:launchMode="singleTop" />
+
+        <!-- Sign-in pages of public Wi-Fi: untrusted, so in a process of their own -->
+        <activity
+            android:name=".ui.PortalActivity"
+            android:exported="false"
+            android:process=":portal"
+            android:excludeFromRecents="true" />
+
+        <activity
+            android:name=".ui.TabletActivity"
+            android:exported="false" />
+
+        <!-- Lets the exam app ask whether exam rules are active. Every call checks who is asking -->
+        <provider
+            android:name=".exam.ExamProvider"
+            android:authorities="com.suguna.mdm.exam"
+            android:exported="true" />
 
         <!-- Accessibility Service for Silent Screen Capture -->
         <service

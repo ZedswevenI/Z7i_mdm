@@ -1,16 +1,10 @@
 package com.suguna.mdm.service
 
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.AccessibilityServiceInfo
-import android.content.Context
 import android.graphics.Bitmap
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
-import android.view.accessibility.AccessibilityNodeInfo
-import com.suguna.mdm.LauncherActivity
 import java.util.concurrent.Executors
 
 class MdmAccessibilityService : AccessibilityService() {
@@ -19,42 +13,13 @@ class MdmAccessibilityService : AccessibilityService() {
     var lastError: String = ""
         private set
 
-    // Debounce — only report when the foreground app actually changes
-    private var lastForegroundPackage: String? = null
-
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
-        val info = AccessibilityServiceInfo().apply {
-            eventTypes = AccessibilityEvent.TYPES_ALL_MASK
-            feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
-            flags = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-        }
-        serviceInfo = info
-        Log.i(TAG, "Accessibility Service Connected — ready for screenshots")
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        val pkg = event.packageName?.toString() ?: return
-        if (pkg == lastForegroundPackage) return
-        lastForegroundPackage = pkg
-
-        if (isPolicyViolation(pkg)) {
-            Log.w(TAG, "Policy violation — foreground app outside allowlist: $pkg")
-            MdmWebSocketService.instance?.reportPolicyViolation(pkg)
-        }
-    }
-
-    /** True if [pkg] is neither our own app, an allowed system surface, nor in the launcher allowlist. */
-    private fun isPolicyViolation(pkg: String): Boolean {
-        if (pkg == packageName) return false
-        if (pkg in ALLOWED_SYSTEM_PACKAGES) return false
-
-        val prefs = getSharedPreferences(LauncherActivity.PREFS_NAME, Context.MODE_PRIVATE)
-        val allowedApps = prefs.getStringSet(LauncherActivity.KEY_LAUNCHER_APPS, emptySet()) ?: emptySet()
-        return pkg !in allowedApps
-    }
+    // Only used for screenshots that staff ask for. What happens on the screen is not looked at
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
 
     override fun onInterrupt() {
         // Interrupted
@@ -63,52 +28,6 @@ class MdmAccessibilityService : AccessibilityService() {
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         instance = null
         return super.onUnbind(intent)
-    }
-
-    fun clearRecentApps(onDone: (() -> Unit)? = null) {
-        performGlobalAction(GLOBAL_ACTION_RECENTS)
-        // Wait for recents animation to finish before searching for the button
-        Handler(Looper.getMainLooper()).postDelayed({
-            val found = findAndClickClearAll()
-            // Whether we found it or not, return to the launcher
-            Handler(Looper.getMainLooper()).postDelayed({
-                performGlobalAction(GLOBAL_ACTION_HOME)
-                onDone?.invoke()
-            }, if (found) 400L else 100L)
-        }, 600)
-    }
-
-    private fun findAndClickClearAll(): Boolean {
-        val root = rootInActiveWindow ?: return false
-
-        // Samsung One UI uses different text across versions — try all variants
-        val clearTexts = listOf("Clear all", "CLEAR ALL", "Close all", "CLOSE ALL")
-        for (text in clearTexts) {
-            val nodes = root.findAccessibilityNodeInfosByText(text)
-            if (nodes.isNotEmpty()) {
-                nodes[0].performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                Log.i(TAG, "Cleared recents via text: $text")
-                return true
-            }
-        }
-
-        // Fallback: try Samsung and AOSP view IDs
-        val viewIds = listOf(
-            "com.samsung.android.recents:id/clear_all_button",
-            "com.android.systemui:id/clear_all",
-            "com.android.systemui:id/dismiss_all"
-        )
-        for (id in viewIds) {
-            val nodes = root.findAccessibilityNodeInfosByViewId(id)
-            if (nodes.isNotEmpty()) {
-                nodes[0].performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                Log.i(TAG, "Cleared recents via view id: $id")
-                return true
-            }
-        }
-
-        Log.w(TAG, "No recent apps to clear or button not found")
-        return false
     }
 
     fun captureScreenshot(callback: (Bitmap?) -> Unit) {
@@ -199,10 +118,5 @@ class MdmAccessibilityService : AccessibilityService() {
         var instance: MdmAccessibilityService? = null
             private set
 
-        // System surfaces that legitimately appear over the launcher — never violations
-        private val ALLOWED_SYSTEM_PACKAGES = setOf(
-            "android",
-            "com.android.systemui"
-        )
     }
 }

@@ -15,7 +15,7 @@ class WifiTileService : TileService() {
         super.onStartListening()
         qsTile?.apply {
             state = Tile.STATE_ACTIVE
-            label = "MDM Wi-Fi"
+            label = getString(R.string.wifi_title)
             icon = Icon.createWithResource(applicationContext, R.drawable.ic_qs_wifi)
             updateTile()
         }

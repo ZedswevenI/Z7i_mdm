@@ -1,687 +1,307 @@
 package com.suguna.mdm
 
+import android.app.ActivityManager
+import android.app.ActivityOptions
+import android.app.admin.DevicePolicyManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.SharedPreferences
-import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.BitmapFactory
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
+import android.text.format.DateFormat
 import android.util.Log
-import android.view.MotionEvent
-import android.view.View
-import android.view.WindowManager
+import android.widget.Toast
+import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
-import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
-import com.suguna.mdm.admin.MdmDeviceAdminReceiver
-import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.RecyclerView
-import android.widget.TextView
 import com.suguna.mdm.adapter.AppAdapter
 import com.suguna.mdm.adapter.LauncherApp
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
-import java.text.SimpleDateFormat
+import com.suguna.mdm.core.Exam
+import com.suguna.mdm.core.Mode
+import com.suguna.mdm.core.Rules
+import com.suguna.mdm.databinding.ActivityLauncherBinding
+import com.suguna.mdm.exam.Check
+import com.suguna.mdm.exam.Readiness
+import com.suguna.mdm.sync.ExamStart
+import com.suguna.mdm.sync.Mdm
+import com.suguna.mdm.sync.UiState
+import com.suguna.mdm.ui.TabletActivity
+import com.suguna.mdm.ui.WifiConnectActivity
+import com.suguna.mdm.ui.addRow
+import com.suguna.mdm.ui.askStaffCode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Date
 import java.util.Locale
 
+/** The home screen. It shows what the rules allow; the rules themselves are enforced by Android, not by this screen. */
 class LauncherActivity : AppCompatActivity() {
+    private lateinit var views: ActivityLauncherBinding
+    private lateinit var mdm: Mdm
+    private val adapter = AppAdapter(::open)
+    /** The exam whose readiness screen the student opened before it became compulsory. */
+    private var preparing: String? = null
+    private var starting = false
+    /** The exam whose checks are on the screen now. */
+    private var checkedExam: String? = null
+    private var launches = ArrayDeque<Long>()
 
-    private lateinit var prefs: SharedPreferences
-    private lateinit var appAdapter: AppAdapter
-    private lateinit var rvApps: RecyclerView
-    private lateinit var tvTime: TextView
-    private lateinit var tvClockLarge: TextView
-    private lateinit var tvDate: TextView
-    private lateinit var tvBattery: TextView
-    private lateinit var tvStudentName: TextView
-    private lateinit var tvStudentId: TextView
-    private lateinit var tvFooter: TextView
-
-    private lateinit var btnConnectionStatus: android.widget.ImageButton
-    private lateinit var btnInfo: android.widget.ImageButton
-    private lateinit var btnClearRecents: android.widget.ImageButton
-
-    // Brightness Control Views
-    private lateinit var vBrightnessTouch: View
-    private lateinit var llBrightnessIndicator: View
-    private lateinit var tvBrightnessPercent: TextView
-
-    private val handler = Handler(Looper.getMainLooper())
-    private val clockRunnable = object : Runnable {
-        override fun run() {
-            updateClock()
-            handler.postDelayed(this, 30_000) // update every 30s
-        }
-    }
-
-    private val refreshReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            when (intent.action) {
-                ACTION_REFRESH_LAUNCHER -> {
-                    Log.i(TAG, "Received launcher refresh broadcast")
-                    loadApps()
-                }
-                ACTION_UPDATE_WALLPAPER -> {
-                    applyWallpaper()
-                }
-                ACTION_DISABLE_RECENTS -> {
-                    Log.i(TAG, "Starting LockTask mode to disable recents")
-                    try { startLockTask() } catch (e: Exception) { Log.e(TAG, "Failed to start LockTask", e) }
-                }
-                ACTION_ENABLE_RECENTS -> {
-                    Log.i(TAG, "Stopping LockTask mode to enable recents")
-                    try { stopLockTask() } catch (e: Exception) { Log.e(TAG, "Failed to stop LockTask", e) }
-                }
-                com.suguna.mdm.service.MdmWebSocketService.ACTION_STATUS_UPDATE -> {
-                    updateConnectionStatus(
-                        intent.getBooleanExtra(
-                            com.suguna.mdm.service.MdmWebSocketService.EXTRA_CONNECTED, false
-                        )
-                    )
-                }
-            }
-        }
+    private val ticker = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = showTime()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Stop any leftover LockTask from before reboot
-        try { stopLockTask() } catch (_: Exception) {}
-        setContentView(R.layout.activity_launcher)
+        mdm = Mdm.get(this)
+        if (!mdm.state.value.enrolled) startActivity(Intent(this, MainActivity::class.java))
+        views = ActivityLauncherBinding.inflate(layoutInflater)
+        setContentView(views.root)
+        preparing = savedInstanceState?.getString("preparing")
+        // This is the home screen: there is nothing to go back to
+        onBackPressedDispatcher.addCallback(this) { if (preparing != null) { preparing = null; show(mdm.state.value) } }
 
-        prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        views.apps.layoutManager = GridLayoutManager(this, 4)
+        views.apps.adapter = adapter
+        views.apps.addOnLayoutChangeListener { v, l, _, r, _, _, _, _, _ ->
+            val columns = ((r - l - v.paddingLeft - v.paddingRight) / resources.getDimensionPixelSize(R.dimen.column)).coerceIn(3, 8)
+            (views.apps.layoutManager as GridLayoutManager).let { if (it.spanCount != columns) v.post { it.spanCount = columns } }
+        }
+        views.wifi.setOnClickListener { startActivity(Intent(this, WifiConnectActivity::class.java)) }
+        views.tablet.setOnClickListener { startActivity(Intent(this, TabletActivity::class.java)) }
+        views.examOpen.setOnClickListener { preparing = mdm.state.value.decision.exam?.id; show(mdm.state.value) }
 
-        // Find views
-        tvTime = findViewById(R.id.tvTime)
-        tvClockLarge = findViewById(R.id.tvClockLarge)
-        tvDate = findViewById(R.id.tvDate)
-        tvBattery = findViewById(R.id.tvBattery)
-        tvStudentName = findViewById(R.id.tvStudentName)
-        tvStudentId = findViewById(R.id.tvStudentId)
-        rvApps = findViewById(R.id.rvApps)
-        tvFooter = findViewById(R.id.tvFooter)
-        btnConnectionStatus = findViewById(R.id.btnConnectionStatus)
-        btnInfo = findViewById(R.id.btnInfo)
-        btnClearRecents = findViewById(R.id.btnClearRecents)
-        vBrightnessTouch = findViewById(R.id.vBrightnessTouch)
-        llBrightnessIndicator = findViewById(R.id.llBrightnessIndicator)
-        tvBrightnessPercent = findViewById(R.id.tvBrightnessPercent)
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { mdm.state.collect(::show) } }
+    }
 
-        // Setup app grid
-        appAdapter = AppAdapter(emptyList()) { app -> launchApp(app) }
-        rvApps.layoutManager = GridLayoutManager(this, 4)
-        rvApps.adapter = appAdapter
-
-        val version = try {
-            packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
-        } catch (_: Exception) { "?" }
-        tvFooter.text = "Managed Device · v$version"
-
-        setupBrightnessControl()
-        setupWifiButton()
-        setupClearRecentsButton()
-        setupInfoButton()
-        setupConnectionStatusButton()
-
-        loadApps()
-        updateClock()
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putString("preparing", preparing)
     }
 
     override fun onResume() {
         super.onResume()
-        // Actively dismiss the keyguard so lock screen never blocks the launcher
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            (getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager)
-                .requestDismissKeyguard(this, null)
-        }
-        handler.post(clockRunnable)
-        loadApps() // refresh in case list changed while paused
-
-        applyWallpaper()
-
-        val filter = IntentFilter().apply {
-            addAction(ACTION_REFRESH_LAUNCHER)
-            addAction(ACTION_DISABLE_RECENTS)
-            addAction(ACTION_ENABLE_RECENTS)
-            addAction(ACTION_UPDATE_WALLPAPER)
-            addAction(com.suguna.mdm.service.MdmWebSocketService.ACTION_STATUS_UPDATE)
-        }
-
-        // Broadcasts are missed while paused, so sync the dot on return
-        updateConnectionStatus(com.suguna.mdm.service.MdmWebSocketService.isSocketConnected)
-
-        ContextCompat.registerReceiver(
-            this,
-            refreshReceiver,
-            filter,
-            ContextCompat.RECEIVER_NOT_EXPORTED
-        )
-
-        // Always ensure LockTask is active when MDM launcher is in the foreground.
-        com.suguna.mdm.manager.LauncherManager(this).reapplyLockTask()
-        // Defer the actual startLockTask() call — calling it synchronously inside
-        // onResume() can race the WindowManager before it has fully committed this
-        // task as foreground, throwing "Invalid task, not in foreground". That
-        // failure was triggering a Home-relaunch loop (system kept re-starting this
-        // activity every ~400ms). Posting it lets the resume transition settle
-        // first, and we skip the call entirely if we're already locked.
-        handler.post {
-            val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
-            if (am.lockTaskModeState == android.app.ActivityManager.LOCK_TASK_MODE_NONE) {
-                try {
-                    startLockTask()
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed to start LockTask: ${e.message}")
-                }
-            }
-        }
+        registerReceiver(ticker, IntentFilter(Intent.ACTION_TIME_TICK).apply { addAction(Intent.ACTION_BATTERY_CHANGED) })
+        showTime()
+        mdm.reconcile()
+        views.root.post(::matchKiosk)
+        returnToExam()
     }
 
     override fun onPause() {
+        unregisterReceiver(ticker)
         super.onPause()
-        handler.removeCallbacks(clockRunnable)
-        try {
-            unregisterReceiver(refreshReceiver)
-        } catch (_: IllegalArgumentException) {}
     }
 
-    /** Override back press to prevent leaving the launcher. */
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        // Do nothing — this IS the home screen
-    }
-
-    private fun applyWallpaper() {
-        val root = findViewById<View>(R.id.rootLauncher)
-        val cacheFile = java.io.File(cacheDir, WALLPAPER_CACHE_FILE)
-        if (!cacheFile.exists()) {
-            root.setBackgroundColor(android.graphics.Color.parseColor("#1A1A2E"))
-            return
-        }
+    private fun matchKiosk() {
+        if (isFinishing || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        val wanted = getSystemService(DevicePolicyManager::class.java).isLockTaskPermitted(packageName)
+        val active = getSystemService(ActivityManager::class.java).lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
         try {
-            val screenW = resources.displayMetrics.widthPixels
-            val screenH = resources.displayMetrics.heightPixels
-
-            // First pass: read image dimensions without allocating pixels
-            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            android.graphics.BitmapFactory.decodeFile(cacheFile.absolutePath, bounds)
-
-            // Downsample to at most 2× screen resolution to avoid OOM
-            val sample = maxOf(bounds.outWidth / (screenW * 2), bounds.outHeight / (screenH * 2), 1)
-            val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
-            val bitmap = android.graphics.BitmapFactory.decodeFile(cacheFile.absolutePath, opts)
-                ?: run {
-                    Log.w(TAG, "Wallpaper decode returned null (OOM or corrupt)")
-                    return
-                }
-
-            val scaled = android.graphics.Bitmap.createScaledBitmap(bitmap, screenW, screenH, true)
-            if (scaled !== bitmap) bitmap.recycle()
-
-            root.background = android.graphics.drawable.BitmapDrawable(resources, scaled)
-            Log.i(TAG, "Wallpaper applied ${screenW}x${screenH} (sample=$sample)")
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to apply wallpaper: ${e.message}")
+            if (wanted && !active) startLockTask() else if (!wanted && active) stopLockTask()
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "Kiosk not changed yet: not in the foreground")
         }
     }
 
-    private fun setupWifiButton() {
-        findViewById<android.widget.ImageButton>(R.id.btnWifi).setOnClickListener {
-            startActivity(
-                android.content.Intent(this, com.suguna.mdm.ui.WifiConnectActivity::class.java)
+    // ── What is on the screen ───────────────────────────────────────────────
+
+    private fun show(state: UiState) {
+        views.connection.text = getString(if (state.syncing) R.string.syncing else if (state.online) R.string.online else R.string.offline)
+        views.wifi.setImageResource(if (state.online) R.drawable.ic_wifi else R.drawable.ic_offline)
+        val exam = state.decision.exam
+        if (preparing != null && preparing != exam?.id) preparing = null
+        views.root.post(::matchKiosk)
+
+        val mode = state.decision.mode
+        val full = mode in setOf(Mode.LOCKED, Mode.MAINTENANCE, Mode.EXAM, Mode.EXAM_READY, Mode.UNASSIGNED) || preparing != null || (state.enrolled && state.policy != null && state.policy.student == null && state.policy.classroom.packages.isEmpty())
+        if (!full || mode == Mode.LOCKED || mode == Mode.MAINTENANCE || mode == Mode.EXAM) checkedExam = null
+        views.home.isVisible = !full
+        views.stage.isVisible = full
+        // Nothing may lead away from an exam, except joining a network
+        views.tablet.isVisible = mode != Mode.EXAM
+        when {
+            mode == Mode.LOCKED -> stage(R.drawable.ic_lock, getString(R.string.locked_title), state.policy?.lockMessage?.ifBlank { null } ?: getString(R.string.locked_body), quiet = R.string.staff_access to { askStaffCode("maintenance", R.string.staff_access) })
+            mode == Mode.MAINTENANCE -> stage(
+                R.drawable.ic_tools, getString(R.string.maintenance_title), getString(R.string.maintenance_body, time(state.decision.nextChangeAt ?: 0)),
+                main = R.string.maintenance_end to { mdm.endMaintenance() }, quiet = R.string.maintenance_settings to { startActivity(Intent(Settings.ACTION_SETTINGS)) }
             )
+            mode == Mode.EXAM && exam != null -> stage(
+                R.drawable.ic_exam, getString(R.string.exam_running_title, exam.title), getString(R.string.exam_running_body, time(exam.endsAt)),
+                main = R.string.exam_return to { openExam(exam) }, quiet = R.string.exam_end_staff to { askStaffCode("exam", R.string.exam_end_staff) }
+            )
+            full && exam != null && mode != Mode.UNASSIGNED -> showReadiness(exam, mode == Mode.EXAM_READY)
+            full -> stage(R.drawable.ic_tablet, getString(R.string.unassigned_title), getString(R.string.unassigned_body), quiet = R.string.staff_access to { askStaffCode("maintenance", R.string.staff_access) })
+            else -> showHome(state)
         }
     }
 
-    private fun setupInfoButton() {
-        btnInfo.setOnClickListener { showInfoDialog() }
-    }
-
-    private fun setupConnectionStatusButton() {
-        updateConnectionStatus(com.suguna.mdm.service.MdmWebSocketService.isSocketConnected)
-        btnConnectionStatus.setOnClickListener {
-            if (!com.suguna.mdm.service.MdmWebSocketService.isSocketConnected) {
-                Log.i(TAG, "Manual reconnect triggered from launcher")
-                startForegroundService(
-                    Intent(this, com.suguna.mdm.service.MdmWebSocketService::class.java)
-                )
-            }
+    private fun showHome(state: UiState) {
+        val exam = state.decision.exam
+        views.examBanner.isVisible = exam != null
+        if (exam != null) {
+            views.examTitle.text = exam.title
+            views.examTime.text = getString(R.string.exam_time, time(exam.startsAt), time(exam.endsAt))
+        }
+        views.student.text = state.policy?.student?.name
+        showWallpaper()
+        val allowed = Rules.of(state.decision, state.policy).allowed
+        lifecycleScope.launch {
+            val apps = withContext(Dispatchers.IO) { allowed.mapNotNull(::load).sortedBy { it.label.lowercase(Locale.getDefault()) } }
+            adapter.submitList(apps)
+            views.empty.isVisible = apps.isEmpty()
+            val loading = state.policy == null || state.installs.any { it.value == null } || state.syncing
+            views.emptyTitle.setText(if (loading) R.string.empty_loading_title else R.string.empty_title)
+            views.emptyBody.setText(if (!state.online) R.string.offline_help else if (loading) R.string.empty_loading_body else R.string.empty_body)
         }
     }
 
-    private fun updateConnectionStatus(connected: Boolean) {
-        val color = if (connected) 0xFF4CAF50.toInt() else 0xFFF44336.toInt()
-        btnConnectionStatus.setColorFilter(color, android.graphics.PorterDuff.Mode.SRC_IN)
-        btnConnectionStatus.contentDescription = if (connected) "Online" else "Offline — tap to reconnect"
+    private fun stage(icon: Int, title: String, body: String, main: Pair<Int, () -> Unit>? = null, quiet: Pair<Int, () -> Unit>? = null, checks: List<Check> = emptyList()) {
+        views.stageIcon.setImageResource(icon)
+        views.stageIcon.imageTintList = ColorStateList.valueOf(getColor(R.color.accent))
+        views.stageTitle.text = title
+        views.stageBody.text = body
+        for ((button, action) in listOf(views.stageMain to main, views.stageQuiet to quiet)) {
+            button.isVisible = action != null
+            action?.let { (text, run) -> button.setText(text); button.setOnClickListener { run() } }
+        }
+        views.stageMain.isEnabled = !starting
+        views.checks.isVisible = checks.isNotEmpty()
+        views.checks.removeAllViews()
+        for (c in checks) {
+            val (image, tint) = if (c.ok) R.drawable.ic_check to R.color.good else R.drawable.ic_alert to if (c.required) R.color.bad else R.color.warn
+            views.checks.addRow(image, tint, getString(c.label), if (c.ok) null else getString(c.help))
+        }
     }
 
-    private fun showInfoDialog() {
-        val view = layoutInflater.inflate(R.layout.dialog_device_info, null)
+    // ── Exams ───────────────────────────────────────────────────────────────
 
-        // ── Device ID + verification ─────────────────────────────────────────
-        val deviceId = com.suguna.mdm.manager.DeviceInfoManager(this).getDeviceId()
-        view.findViewById<TextView>(R.id.tvDeviceId).text = deviceId
-        val btnVerify = view.findViewById<android.widget.Button>(R.id.btnVerifyDevice)
-        val tvVerified = view.findViewById<TextView>(R.id.tvVerifiedBadge)
-        fun showVerified(verified: Boolean) {
-            btnVerify.visibility = if (verified) View.GONE else View.VISIBLE
-            tvVerified.visibility = if (verified) View.VISIBLE else View.GONE
+    private fun showReadiness(exam: Exam, compulsory: Boolean) {
+        if (starting) return
+        if (checkedExam != exam.id) {
+            // The checks can take a moment. Say so, instead of showing an empty screen
+            stage(R.drawable.ic_exam, exam.title, getString(R.string.exam_checking), quiet = if (compulsory) R.string.exam_end_staff to { askStaffCode("exam", R.string.exam_end_staff) } else null)
         }
-        showVerified(prefs.getBoolean(KEY_DEVICE_VERIFIED, false))
-        btnVerify.setOnClickListener {
-            btnVerify.isEnabled = false
-            btnVerify.text = "Verifying…"
-            verifyDevice(deviceId) { success, message ->
-                if (success) {
-                    prefs.edit().putBoolean(KEY_DEVICE_VERIFIED, true).apply()
-                    showVerified(true)
-                } else {
-                    btnVerify.isEnabled = true
-                    btnVerify.text = "Verify"
-                }
-                android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
-            }
-        }
+        mdm.loadExamChecks(exam) { checks -> if (!isDestroyed && !starting && mdm.state.value.decision.mode != Mode.EXAM) showChecks(exam, compulsory, checks) }
+    }
 
-        // ── Storage ─────────────────────────────────────────────────────────
-        val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
-        val storageTotal = stat.blockCountLong * stat.blockSizeLong
-        val storageFree  = stat.availableBlocksLong * stat.blockSizeLong
-        val storageUsed  = storageTotal - storageFree
-        val storagePct   = if (storageTotal > 0) (storageUsed * 100 / storageTotal).toInt() else 0
-
-        view.findViewById<android.widget.ProgressBar>(R.id.pbStorage).progress = storagePct
-        view.findViewById<android.widget.TextView>(R.id.tvStoragePercent).text = "$storagePct% used"
-        view.findViewById<android.widget.TextView>(R.id.tvStorageUsed).text = "Used: ${fmtBytes(storageUsed)}"
-        view.findViewById<android.widget.TextView>(R.id.tvStorageFree).text = "Free: ${fmtBytes(storageFree)}"
-
-        // ── RAM ──────────────────────────────────────────────────────────────
-        val memInfo = android.app.ActivityManager.MemoryInfo()
-        (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(memInfo)
-        val ramUsed = memInfo.totalMem - memInfo.availMem
-        val ramPct  = if (memInfo.totalMem > 0) (ramUsed * 100 / memInfo.totalMem).toInt() else 0
-
-        view.findViewById<android.widget.ProgressBar>(R.id.pbRam).progress = ramPct
-        view.findViewById<android.widget.TextView>(R.id.tvRamPercent).text = "$ramPct% used"
-        view.findViewById<android.widget.TextView>(R.id.tvRamUsed).text = "Used: ${fmtBytes(ramUsed)}"
-        view.findViewById<android.widget.TextView>(R.id.tvRamFree).text = "Free: ${fmtBytes(memInfo.availMem)}"
-
-        // ── Allowed Apps list ─────────────────────────────────────────────────
-        val allowedApps = prefs.getStringSet(KEY_LAUNCHER_APPS, emptySet()) ?: emptySet()
-        view.findViewById<android.widget.TextView>(R.id.tvAppsCount).text = "${allowedApps.size} apps"
-
-        val llApps = view.findViewById<android.widget.LinearLayout>(R.id.llAppsList)
-        allowedApps.forEach { pkg ->
-            val label = try {
-                packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
-            } catch (_: Exception) { pkg }
-            val row = android.widget.LinearLayout(this).apply {
-                orientation = android.widget.LinearLayout.HORIZONTAL
-                setPadding(14.dp, 10.dp, 14.dp, 10.dp)
-            }
-            val dot = android.widget.TextView(this).apply {
-                text = "•"
-                setTextColor(0xFF2962FF.toInt())
-                textSize = 14f
-                setPadding(0, 0, 10.dp, 0)
-            }
-            val name = android.widget.TextView(this).apply {
-                text = label
-                setTextColor(0xFFB0BEC5.toInt())
-                textSize = 13f
-                layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            val pkgTv = android.widget.TextView(this).apply {
-                text = pkg.substringAfterLast(".")
-                setTextColor(0xFF546E7A.toInt())
-                textSize = 11f
-            }
-            row.addView(dot); row.addView(name); row.addView(pkgTv)
-            llApps.addView(row)
-
-            // Divider (skip last)
-            if (pkg != allowedApps.last()) {
-                val div = android.view.View(this).apply {
-                    layoutParams = android.widget.LinearLayout.LayoutParams(
-                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 1
-                    ).also { it.setMargins(14.dp, 0, 14.dp, 0) }
-                    setBackgroundColor(0xFF2A2A3E.toInt())
-                }
-                llApps.addView(div)
-            }
-        }
-
-        val dialog = android.app.AlertDialog.Builder(this)
-            .setView(view)
-            .create()
-        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-
-        view.findViewById<android.widget.TextView>(R.id.tvDialogClose).setOnClickListener { dialog.dismiss() }
-
-        // ── Button: Update Allowed Apps ───────────────────────────────────────
-        view.findViewById<android.widget.Button>(R.id.btnUpdateApps).setOnClickListener {
-            val installer = com.suguna.mdm.manager.AppInstallerManager(this)
-            val storedJson = prefs.getString(KEY_LAUNCHER_APP_URLS, null)
-            val urlMap = if (!storedJson.isNullOrBlank()) {
-                try { org.json.JSONObject(storedJson) } catch (_: Exception) { null }
-            } else null
-
-            val urlKeys = urlMap?.keys()?.asSequence()?.toList() ?: emptyList()
-
-            if (urlKeys.isNotEmpty()) {
-                // Backend sent pkg→url mapping via SET_APP_ALLOWLIST — use it directly
-                urlKeys.forEach { pkg ->
-                    installer.installIfNewer(urlMap!!.getString(pkg), pkg) { msg ->
-                        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
-                    }
-                }
-                android.widget.Toast.makeText(this, "Checking ${urlKeys.size} app(s) for updates…", android.widget.Toast.LENGTH_SHORT).show()
-                dialog.dismiss()
-            } else {
-                // No stored URL map — download from default S3 URLs and auto-detect package names
-                DEFAULT_APP_URL_LIST.forEach { url ->
-                    installer.installFromUrl(url) { msg ->
-                        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
-                    }
-                }
-                android.widget.Toast.makeText(this, "Checking ${DEFAULT_APP_URL_LIST.size} app(s) for updates…", android.widget.Toast.LENGTH_SHORT).show()
-                dialog.dismiss()
-            }
-        }
-
-        // ── Button: Update MDM ────────────────────────────────────────────────
-        view.findViewById<android.widget.Button>(R.id.btnUpdateMdm).setOnClickListener {
-            val mdmUrl = prefs.getString(KEY_MDM_UPDATE_URL, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_MDM_URL
-            com.suguna.mdm.manager.AppInstallerManager(this).installIfNewer(mdmUrl, packageName) { msg ->
-                android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
-            }
-            android.widget.Toast.makeText(this, "Checking for MDM update…", android.widget.Toast.LENGTH_SHORT).show()
-            dialog.dismiss()
-        }
-
-        // ── Button: Clear Downloads ───────────────────────────────────────────
-        view.findViewById<android.widget.Button>(R.id.btnClearDownloads).setOnClickListener {
-            val count = clearLauncherDownloads()
-            android.widget.Toast.makeText(this, "Cleared $count file(s)", android.widget.Toast.LENGTH_SHORT).show()
-            dialog.dismiss()
-        }
-
-        // ── Button: Clear App Data ────────────────────────────────────────────
-        view.findViewById<android.widget.Button>(R.id.btnClearData).setOnClickListener {
-            android.app.AlertDialog.Builder(this)
-                .setTitle("Clear App Data?")
-                .setMessage("This will reset all data (settings, logins) for ${allowedApps.size} allowed app(s). Cannot be undone.")
-                .setPositiveButton("Clear") { _, _ ->
-                    clearAllowedAppData(allowedApps)
-                    android.widget.Toast.makeText(this, "App data cleared", android.widget.Toast.LENGTH_SHORT).show()
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
-        }
-
-        dialog.show()
-        // Make the dialog fill most of the screen width
-        dialog.window?.setLayout(
-            (resources.displayMetrics.widthPixels * 0.92).toInt(),
-            (resources.displayMetrics.heightPixels * 0.80).toInt()
+    private fun showChecks(exam: Exam, compulsory: Boolean, checks: List<Check>) {
+        checkedExam = exam.id
+        val ready = Readiness.mayStart(checks)
+        val open = mdm.now() >= exam.startsAt
+        val body = if (!ready) getString(R.string.exam_problem) else if (open) getString(R.string.exam_ready_body, time(exam.startsAt), time(exam.endsAt)) else getString(R.string.exam_wait_body, time(exam.startsAt))
+        stage(
+            R.drawable.ic_exam, exam.title, body, checks = checks,
+            main = if (ready) R.string.exam_start to { begin() } else R.string.exam_recheck to { mdm.sync(); mdm.reconcile { show(mdm.state.value) } },
+            quiet = if (compulsory) R.string.exam_end_staff to { askStaffCode("exam", R.string.exam_end_staff) } else R.string.exam_later to { preparing = null; show(mdm.state.value) }
         )
     }
 
-    /** Marks this device as verified on the server; [onResult] runs on the main thread. */
-    private fun verifyDevice(deviceId: String, onResult: (success: Boolean, message: String) -> Unit) {
-        val serverUrl = prefs.getString(com.suguna.mdm.service.MdmWebSocketService.KEY_SERVER_URL, null)
-            ?.takeIf { it.isNotBlank() }
-            ?: com.suguna.mdm.service.MdmWebSocketService.DEFAULT_SERVER_URL
-        val body = org.json.JSONObject().put("deviceId", deviceId).toString()
-            .toRequestBody("application/json".toMediaType())
-        val request = okhttp3.Request.Builder()
-            .url("${serverUrl.trimEnd('/')}/api/mob/device/verify")
-            .post(body)
-            .build()
-
-        okhttp3.OkHttpClient.Builder()
-            .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-            .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-            .build()
-            .newCall(request)
-            .enqueue(object : okhttp3.Callback {
-                override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
-                    Log.e(TAG, "Device verify failed: ${e.message}")
-                    runOnUiThread { onResult(false, "Network error — check your connection") }
-                }
-
-                override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
-                    val responseBody = response.use { it.body?.string() ?: "" }
-                    val serverMessage = try {
-                        org.json.JSONObject(responseBody).optString("message")
-                    } catch (_: Exception) { "" }
-                    runOnUiThread {
-                        if (response.isSuccessful) onResult(true, "Device verified")
-                        else onResult(false, serverMessage.ifBlank { "Verification failed" })
-                    }
-                }
-            })
-    }
-
-    private val Int.dp: Int get() = (this * resources.displayMetrics.density).toInt()
-
-    private fun clearLauncherDownloads(): Int {
-        var count = 0
-        cacheDir.listFiles()?.forEach { if (it.delete()) count++ }
-        return count
-    }
-
-    private fun clearAllowedAppData(allowedApps: Set<String>) {
-        val dpm = getSystemService(DevicePolicyManager::class.java)
-        if (!dpm.isDeviceOwnerApp(packageName)) return
-        val adminComponent = ComponentName(this, MdmDeviceAdminReceiver::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            allowedApps.forEach { pkg ->
-                try {
-                    dpm.clearApplicationUserData(adminComponent, pkg, mainExecutor) { p, ok ->
-                        Log.i(TAG, "Cleared data for $p: $ok")
-                    }
-                } catch (e: Exception) {
-                    Log.w(TAG, "Could not clear data for $pkg: ${e.message}")
-                }
+    private fun begin() {
+        if (starting) return
+        starting = true
+        views.stageMain.isEnabled = false
+        views.stageMain.setText(R.string.exam_starting)
+        clearClipboard()
+        mdm.startExam { result ->
+            starting = false
+            preparing = null
+            when (result) {
+                is ExamStart.Started -> { launches.clear(); openExam(result.exam) }
+                is ExamStart.Refused -> mdm.state.value.decision.exam?.let { preparing = it.id; showChecks(it, mdm.state.value.decision.mode == Mode.EXAM_READY, result.checks) }
             }
         }
     }
 
-    private fun fmtBytes(bytes: Long): String = when {
-        bytes >= 1_073_741_824L -> "%.1f GB".format(bytes / 1_073_741_824.0)
-        bytes >= 1_048_576L     -> "%.1f MB".format(bytes / 1_048_576.0)
-        else                    -> "%.0f KB".format(bytes / 1024.0)
+    private fun openExam(exam: Exam) {
+        launches.addLast(SystemClock.elapsedRealtime())
+        if (launches.size > 10) launches.removeFirst()
+        start(exam.packageName)
     }
 
-    private fun setupClearRecentsButton() {
-        btnClearRecents.setOnClickListener {
-            clearRecentApps()
+    /** If the exam app crashed or was left, go straight back. After three times in a minute the student decides, so it cannot loop. */
+    private fun returnToExam() {
+        val decision = mdm.state.value.decision
+        val exam = decision.exam ?: return
+        if (decision.mode != Mode.EXAM || starting) return
+        mdm.event("EXAM_INTERRUPTED", "reason" to "left_exam_app", "examId" to exam.id)
+        if (launches.count { SystemClock.elapsedRealtime() - it < 60_000 } < 3) views.root.postDelayed({ if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) openExam(exam) }, 600)
+    }
+
+    /** Notes copied before the exam must not be pasted into it. Android only allows this to the app on the screen. */
+    private fun clearClipboard() {
+        val clipboard = getSystemService(android.content.ClipboardManager::class.java)
+        if (Build.VERSION.SDK_INT >= 28) runCatching { clipboard.clearPrimaryClip() }
+    }
+
+    // ── Apps ────────────────────────────────────────────────────────────────
+
+    private fun load(name: String): LauncherApp? = try {
+        val info = packageManager.getPackageInfo(name, 0)
+        val app = info.applicationInfo
+        if (app == null || packageManager.getLaunchIntentForPackage(name) == null) null
+        else LauncherApp(name, app.loadLabel(packageManager).toString(), app.loadIcon(packageManager), info.lastUpdateTime)
+    } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+        null
+    }
+
+    private fun open(app: LauncherApp) = start(app.packageName)
+
+    private fun start(name: String) {
+        val intent = packageManager.getLaunchIntentForPackage(name)
+        val options = if (Build.VERSION.SDK_INT >= 28 && getSystemService(DevicePolicyManager::class.java).isLockTaskPermitted(name)) ActivityOptions.makeBasic().setLockTaskEnabled(true).toBundle() else null
+        try {
+            startActivity(requireNotNull(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options)
+        } catch (e: Exception) {
+            Log.w(TAG, "$name did not open: ${e.javaClass.simpleName}")
+            Toast.makeText(this, R.string.app_unavailable, Toast.LENGTH_LONG).show()
         }
     }
 
-    private fun clearRecentApps() {
-        val service = com.suguna.mdm.service.MdmAccessibilityService.instance
-        if (service == null) {
-            Log.w(TAG, "Accessibility service not running — cannot clear recents")
-            return
-        }
-        service.clearRecentApps {
-            Log.i(TAG, "Recent apps cleared")
-        }
+    // ── Small things ────────────────────────────────────────────────────────
+
+    private fun time(at: Long): String = DateFormat.getTimeFormat(this).format(Date(at))
+
+    private fun showTime() {
+        val now = Date(mdm.now())
+        views.clock.text = DateFormat.getTimeFormat(this).format(now)
+        views.date.text = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"), now)
+        val level = getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
+        views.battery.text = getString(R.string.battery, level)
+        views.battery.contentDescription = getString(R.string.battery_spoken, level)
     }
 
-    private fun loadApps() {
-        val allowedJson = prefs.getStringSet(KEY_LAUNCHER_APPS, null)
+    private var wallpaperAt = -1L
 
-        val apps = allowedJson
-            ?.mapNotNull { pkg -> resolveApp(pkg) }
-            ?.sortedBy { it.label.lowercase() }
-            ?: emptyList()
-
-        appAdapter.updateApps(apps)
-        Log.i(TAG, "Loaded ${apps.size} launcher apps")
-
-        // Update student info
-        val studentName = prefs.getString(KEY_STUDENT_NAME, null)
-        val enrollmentNumber = prefs.getString(KEY_ENROLLMENT_NUMBER, null)
-
-        if (!studentName.isNullOrEmpty()) {
-            tvStudentName.text = studentName
-            tvStudentName.visibility = View.VISIBLE
-        } else {
-            tvStudentName.visibility = View.GONE
-        }
-
-        if (!enrollmentNumber.isNullOrEmpty()) {
-            tvStudentId.text = "Enrollment: $enrollmentNumber"
-            tvStudentId.visibility = View.VISIBLE
-        } else {
-            tvStudentId.visibility = View.GONE
-        }
-    }
-
-    private fun resolveApp(packageName: String): LauncherApp? {
-        val pm = packageManager
-        // Only resolve apps that are actually installed and have a launch intent
-        return try {
-            val launchIntent = pm.getLaunchIntentForPackage(packageName) ?: return null
-            val appInfo = pm.getApplicationInfo(packageName, 0)
-            val label = pm.getApplicationLabel(appInfo).toString()
-            val icon = pm.getApplicationIcon(appInfo)
-            LauncherApp(packageName, label, icon)
-        } catch (_: Exception) {
-            Log.w(TAG, "App not installed: $packageName")
-            null
-        }
-    }
-
-    private fun launchApp(app: LauncherApp) {
-        val intent = packageManager.getLaunchIntentForPackage(app.packageName)
-        if (intent != null) {
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(intent)
-        } else {
-            Log.w(TAG, "No launch intent for: ${app.packageName}")
-        }
-    }
-
-    private fun updateClock() {
-        val now = Date()
-        tvTime.text = SimpleDateFormat("h:mm a", Locale.getDefault()).format(now)
-        tvClockLarge.text = SimpleDateFormat("h:mm", Locale.getDefault()).format(now)
-        tvDate.text = SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(now)
-
-        // Battery
-        val bm = getSystemService(BATTERY_SERVICE) as BatteryManager
-        val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        tvBattery.text = "🔋 $level%"
-    }
-
-    private fun setupBrightnessControl() {
-        var startY = 0f
-        var startBrightness = 0f
-
-        vBrightnessTouch.setOnTouchListener { _, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    startY = event.y
-                    startBrightness = window.attributes.screenBrightness
-                    if (startBrightness < 0) {
-                        try {
-                            startBrightness = Settings.System.getInt(
-                                contentResolver,
-                                Settings.System.SCREEN_BRIGHTNESS
-                            ) / 255f
-                        } catch (e: Settings.SettingNotFoundException) {
-                            startBrightness = 0.5f
-                        }
-                    }
-                    llBrightnessIndicator.visibility = View.VISIBLE
-                    updateBrightnessUI(startBrightness)
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val deltaY = startY - event.y
-                    val screenHeight = resources.displayMetrics.heightPixels
-                    val brightnessDelta = deltaY / (screenHeight / 2f)
-                    val newBrightness = (startBrightness + brightnessDelta).coerceIn(0.05f, 1f)
-
-                    // Update local window brightness instantly for smooth feedback
-                    val lp = window.attributes
-                    lp.screenBrightness = newBrightness
-                    window.attributes = lp
-
-                    updateBrightnessUI(newBrightness)
-                    true
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    // Hide indicator
-                    llBrightnessIndicator.visibility = View.GONE
-                    
-                    // Save to system brightness using DevicePolicyManager to persist across apps
-                    val finalBrightness = window.attributes.screenBrightness
-                    val brightnessInt = (finalBrightness * 255).toInt().coerceIn(10, 255)
-                    try {
-                        val dpm = getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager
-                        val admin = ComponentName(this, MdmDeviceAdminReceiver::class.java)
-                        
-                        if (dpm.isDeviceOwnerApp(packageName)) {
-                            // Disable auto-brightness first
-                            dpm.setSystemSetting(admin, Settings.System.SCREEN_BRIGHTNESS_MODE, "0")
-                            // Set manual brightness
-                            dpm.setSystemSetting(admin, Settings.System.SCREEN_BRIGHTNESS, brightnessInt.toString())
-                        } else {
-                            // Fallback if not device owner but has WRITE_SETTINGS (unlikely in this context, but safe)
-                            Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
-                            Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, brightnessInt)
-                        }
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Failed to save system brightness", e)
-                    }
-                    true
-                }
-                else -> false
+    private fun showWallpaper() {
+        val file = mdm.wallpaperFile
+        val changed = file.lastModified()
+        if (changed == wallpaperAt) return
+        wallpaperAt = changed
+        lifecycleScope.launch {
+            val image = withContext(Dispatchers.IO) {
+                if (changed == 0L) return@withContext null
+                val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.path, size)
+                val screen = resources.displayMetrics
+                val sample = minOf(size.outWidth / screen.widthPixels, size.outHeight / screen.heightPixels).coerceAtLeast(1)
+                BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = Integer.highestOneBit(sample) })
             }
+            views.wallpaper.setImageBitmap(image)
+            views.wallpaper.isVisible = image != null
+            views.wallpaperScrim.isVisible = image != null
         }
     }
 
-    private fun updateBrightnessUI(brightness: Float) {
-        val percent = (brightness * 100).toInt()
-        tvBrightnessPercent.text = "$percent%"
-    }
-
-    companion object {
-        private const val TAG = "LauncherActivity"
-        const val PREFS_NAME = "mdm_prefs"
-        const val KEY_LAUNCHER_APPS = "launcher_apps"
-        const val ACTION_REFRESH_LAUNCHER = "com.suguna.mdm.REFRESH_LAUNCHER"
-        const val ACTION_DISABLE_RECENTS = "com.suguna.mdm.ACTION_DISABLE_RECENTS"
-        const val ACTION_ENABLE_RECENTS = "com.suguna.mdm.ACTION_ENABLE_RECENTS"
-        const val KEY_STUDENT_NAME = "student_name"
-        const val KEY_STUDENT_ID = "student_id"
-        const val KEY_ENROLLMENT_NUMBER = "enrollment_number"
-        const val KEY_LOCK_TASK_ENABLED = "lock_task_enabled"
-        const val KEY_LAUNCHER_APP_URLS = "launcher_app_urls"   // JSON: {pkg -> url}
-        const val KEY_MDM_UPDATE_URL = "mdm_update_url"
-        const val KEY_DEVICE_VERIFIED = "device_verified"
-        const val DEFAULT_MDM_URL = "https://z7imobileapps.s3.ap-south-1.amazonaws.com/mdm.apk"
-        // Fallback URLs when SET_APP_ALLOWLIST hasn't been sent with appUrl fields.
-        // Package names are auto-detected from the downloaded APK metadata.
-        val DEFAULT_APP_URL_LIST = listOf(
-            "https://z7imobileapps.s3.ap-south-1.amazonaws.com/student.apk",
-            "https://z7imobileapps.s3.ap-south-1.amazonaws.com/assignment.apk",
-            "https://z7imobileapps.s3.ap-south-1.amazonaws.com/exam.apk"
-        )
-        const val ACTION_UPDATE_WALLPAPER = "com.suguna.mdm.UPDATE_WALLPAPER"
-        const val WALLPAPER_CACHE_FILE = "mdm_wallpaper_cache.jpg"
-    }
+    private companion object { const val TAG = "Home" }
 }

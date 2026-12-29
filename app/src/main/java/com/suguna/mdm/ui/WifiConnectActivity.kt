@@ -1,390 +1,205 @@
 package com.suguna.mdm.ui
 
-import android.Manifest
-import android.app.admin.DevicePolicyManager
 import android.content.BroadcastReceiver
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
-import android.net.wifi.ScanResult
+import android.location.LocationManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.text.InputType
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
+import androidx.core.view.isInvisible
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.suguna.mdm.R
-import com.suguna.mdm.admin.MdmDeviceAdminReceiver
+import com.suguna.mdm.databinding.ActivityWifiConnectBinding
+import com.suguna.mdm.databinding.DialogWifiBinding
+import com.suguna.mdm.databinding.ItemWifiNetworkBinding
+import com.suguna.mdm.manager.Internet
 import com.suguna.mdm.manager.NetworkManager
+import com.suguna.mdm.manager.Security
+import com.suguna.mdm.manager.WifiNetwork
 
 class WifiConnectActivity : AppCompatActivity() {
-
-    private val networkManager by lazy { NetworkManager(this) }
-    private val wifiManager by lazy { applicationContext.getSystemService(WIFI_SERVICE) as WifiManager }
+    private lateinit var views: ActivityWifiConnectBinding
+    private lateinit var wifi: NetworkManager
     private val handler = Handler(Looper.getMainLooper())
+    private var items = emptyList<WifiNetwork>()
 
-    private lateinit var rvNetworks: RecyclerView
-    private lateinit var progressScan: ProgressBar
-    private lateinit var tvHint: TextView
-    private lateinit var tvStatus: TextView
-    private lateinit var panelPassword: LinearLayout
-    private lateinit var tvPanelSsid: TextView
-    private lateinit var etPassword: EditText
-    private lateinit var btnTogglePassword: TextView
+    /** The attempt in progress. */
+    private class Attempt(val name: String, /** Number of a newly added network, to remove it again if it does not work. */ val added: Int?)
+    private var attempt: Attempt? = null
+    private val giveUp = Runnable { failed() }
 
-    private val networks = mutableListOf<WifiNetwork>()
-    private lateinit var adapter: WifiNetworkAdapter
-    private var selectedSsid: String? = null
-    private var passwordVisible = false
-
-    private val scanReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == WifiManager.SCAN_RESULTS_AVAILABLE_ACTION) {
-                populateNetworks()
-            }
-        }
+    private val results = object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) { views.progress.isInvisible = attempt == null; refresh() } }
+    private val changes = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, c: NetworkCapabilities) { handler.post { refresh() } }
+        override fun onLost(network: Network) { handler.post { refresh() } }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Keep keyboard from pushing layout — password panel sits above keyboard
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN)
-        setContentView(R.layout.activity_wifi_connect)
-
-        rvNetworks     = findViewById(R.id.rvNetworks)
-        progressScan   = findViewById(R.id.progressScan)
-        tvHint         = findViewById(R.id.tvHint)
-        tvStatus       = findViewById(R.id.tvStatus)
-        panelPassword  = findViewById(R.id.panelPassword)
-        tvPanelSsid    = findViewById(R.id.tvPanelSsid)
-        etPassword     = findViewById(R.id.etPassword)
-        btnTogglePassword = findViewById(R.id.btnTogglePassword)
-
-        adapter = WifiNetworkAdapter(networks,
-            onTap = { network -> onNetworkTapped(network) },
-            onLongTap = { network -> onNetworkLongTapped(network) }
-        )
-        rvNetworks.layoutManager = LinearLayoutManager(this)
-        rvNetworks.adapter = adapter
-
-        findViewById<TextView>(R.id.btnBack).setOnClickListener {
-            if (panelPassword.visibility == View.VISIBLE) hidePasswordPanel()
-            else finish()
-        }
-        findViewById<TextView>(R.id.btnRefresh).setOnClickListener { startScan() }
-
-        findViewById<TextView>(R.id.btnCancelConnect).setOnClickListener { hidePasswordPanel() }
-        findViewById<TextView>(R.id.btnConnect).setOnClickListener { onConnectClicked() }
-
-        btnTogglePassword.setOnClickListener { togglePasswordVisibility() }
-
-        etPassword.setOnEditorActionListener { _, _, _ ->
-            onConnectClicked()
-            true
-        }
-
-        grantLocationPermission()
-        registerReceiver(scanReceiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION))
-        startScan()
+        // Passwords are typed here
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        wifi = NetworkManager(this)
+        views = ActivityWifiConnectBinding.inflate(layoutInflater)
+        setContentView(views.root)
+        findViewById<TextView>(R.id.barTitle).setText(R.string.wifi_title)
+        findViewById<android.view.View>(R.id.back).setOnClickListener { finish() }
+        findViewById<android.view.View>(R.id.action).setOnClickListener { search() }
+        views.networks.layoutManager = LinearLayoutManager(this)
+        views.networks.adapter = Adapter()
+        views.other.setOnClickListener { ask(null) }
+        views.signIn.setOnClickListener { wifi.wifiNetwork()?.let { startActivity(Intent(this, PortalActivity::class.java).putExtra(PortalActivity.NETWORK, it)) } }
+        com.suguna.mdm.sync.Mdm.get(this).enforcer.grantOwnPermissions()
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        try { unregisterReceiver(scanReceiver) } catch (_: Exception) {}
+    override fun onStart() {
+        super.onStart()
+        androidx.core.content.ContextCompat.registerReceiver(this, results, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+        val request = android.net.NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
+        getSystemService(ConnectivityManager::class.java).registerNetworkCallback(request, changes)
+        runCatching { wifi.ensureOn() }
+        search()
+    }
+
+    override fun onStop() {
+        unregisterReceiver(results)
+        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(changes)
         handler.removeCallbacksAndMessages(null)
+        super.onStop()
     }
 
-    override fun onBackPressed() {
-        if (panelPassword.visibility == View.VISIBLE) hidePasswordPanel()
-        else super.onBackPressed()
+    private fun search() {
+        val location = getSystemService(LocationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 28 && !location.isLocationEnabled) message(getString(R.string.wifi_location))
+        // Android allows four searches in two minutes; the last results stay useful
+        val started = runCatching { wifi.scan() }.getOrDefault(false)
+        views.progress.isInvisible = !started
+        if (!started && items.isNotEmpty() && attempt == null) message(getString(R.string.wifi_wait))
+        refresh()
     }
 
-    // ── Permissions ─────────────────────────────────────────────────────────
-
-    private fun grantLocationPermission() {
-        if (hasLocationPermission()) return
-        val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-        if (!dpm.isDeviceOwnerApp(packageName)) return
-        val admin = ComponentName(this, MdmDeviceAdminReceiver::class.java)
-        listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-            .forEach { permission ->
-                dpm.setPermissionGrantState(
-                    admin, packageName, permission,
-                    DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED
-                )
-            }
-    }
-
-    // ── Scan ────────────────────────────────────────────────────────────────
-
-    private fun startScan() {
-        hidePasswordPanel()
-        progressScan.visibility = View.VISIBLE
-        tvHint.text = "Scanning for networks..."
-        tvHint.visibility = View.VISIBLE
-
-        if (!wifiManager.isWifiEnabled) networkManager.setWifiEnabled(true)
-
-        if (!hasLocationPermission()) {
-            progressScan.visibility = View.GONE
-            tvHint.text = "Location permission required to scan Wi-Fi"
-            return
+    private fun refresh() {
+        items = runCatching { wifi.networks() }.getOrDefault(emptyList())
+        @Suppress("NotifyDataSetChanged") views.networks.adapter?.notifyDataSetChanged()
+        val internet = wifi.internet()
+        val current = attempt
+        if (current != null && wifi.currentName() == current.name && internet != null) {
+            handler.removeCallbacks(giveUp)
+            attempt = null
+            views.progress.isInvisible = true
         }
-
-        @Suppress("DEPRECATION")
-        wifiManager.startScan()
-        populateNetworks()
-    }
-
-    private fun populateNetworks() {
-        progressScan.visibility = View.GONE
-        if (!hasLocationPermission()) return
-
-        val currentSsid = networkManager.getCurrentSsid()
-        val results = wifiManager.scanResults
-            .filter { it.SSID.isNotBlank() }
-            .distinctBy { it.SSID }
-            .sortedWith(
-                compareByDescending<ScanResult> { it.SSID == currentSsid }
-                    .thenByDescending { it.level }
-            )
-
-        networks.clear()
-        networks.addAll(results.map { r ->
-            WifiNetwork(
-                ssid       = r.SSID,
-                level      = WifiManager.calculateSignalLevel(r.level, 4),
-                secured    = isSecured(r),
-                wpa3Only   = r.capabilities.contains("SAE") && !r.capabilities.contains("PSK"),
-                enterprise = r.capabilities.contains("EAP"),
-                connected  = r.SSID == currentSsid
-            )
-        })
-        adapter.notifyDataSetChanged()
-
-        tvHint.visibility = if (networks.isEmpty()) View.VISIBLE else View.GONE
-        if (networks.isEmpty()) tvHint.text = "No networks found. Tap ↻ to scan again."
-    }
-
-    // ── Network tap ─────────────────────────────────────────────────────────
-
-    private fun onNetworkTapped(network: WifiNetwork) {
-        if (network.connected) {
-            showStatus("Already connected to ${network.ssid}", "#4CAF50")
-            return
-        }
-        if (network.enterprise) {
-            showStatus("${network.ssid} needs a username — not supported yet", "#FFC107")
-            return
-        }
-        if (network.secured) {
-            showPasswordPanel(network.ssid)
-        } else {
-            initiateConnect(network.ssid, null)
+        if (attempt != null) return
+        views.signIn.isVisible = internet == Internet.SIGN_IN
+        when (internet) {
+            Internet.WORKS -> if (current != null) message(getString(R.string.wifi_ok, current.name))
+            Internet.SIGN_IN -> message(getString(R.string.portal_needed))
+            Internet.NONE -> message(getString(R.string.wifi_no_internet))
+            null -> if (items.isEmpty()) message(getString(if (views.progress.isInvisible) R.string.wifi_none else R.string.wifi_searching)) else if (views.messageText.text == getString(R.string.wifi_none)) views.message.isVisible = false
         }
     }
 
-    private fun onNetworkLongTapped(network: WifiNetwork) {
-        if (!networkManager.isSavedNetwork(network.ssid)) {
-            showStatus("${network.ssid} isn't a saved network", "#FFC107")
-            return
-        }
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Forget network?")
-            .setMessage("\"${network.ssid}\" will be removed from saved networks.")
-            .setPositiveButton("Forget") { _, _ -> forgetNetwork(network.ssid) }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
+    private fun message(text: String) { views.message.isVisible = true; views.messageText.text = text }
 
-    private fun forgetNetwork(ssid: String) {
-        val wasConnected = ssid == networkManager.getCurrentSsid()
-        val ok = networkManager.forgetNetwork(ssid)
-        if (ok) {
-            showStatus("Forgot $ssid", "#4CAF50")
-            if (wasConnected) startScan() else populateNetworks()
-        } else {
-            showStatus("Could not forget $ssid", "#F44336")
+    private fun tapped(n: WifiNetwork) {
+        when {
+            n.connected -> refresh()
+            n.saved -> connect(n.name) { if (wifi.join(n.name)) null else -1 }
+            n.security == Security.OPEN -> connect(n.name) { wifi.add(n.name, Security.OPEN, "") }
+            n.security == Security.OLD -> message(getString(R.string.wifi_old))
+            n.security == Security.COMPANY && Build.VERSION.SDK_INT < 33 -> message(getString(R.string.wifi_company_unsupported))
+            else -> ask(n)
         }
     }
 
-    // ── Password panel ───────────────────────────────────────────────────────
-
-    private fun showPasswordPanel(ssid: String) {
-        selectedSsid = ssid
-        tvPanelSsid.text = ssid
-        etPassword.setText("")
-        passwordVisible = false
-        etPassword.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        btnTogglePassword.text = "👁"
-
-        panelPassword.visibility = View.VISIBLE
-        etPassword.requestFocus()
-        showKeyboard()
-    }
-
-    private fun hidePasswordPanel() {
-        selectedSsid = null
-        panelPassword.visibility = View.GONE
-        hideKeyboard()
-    }
-
-    private fun togglePasswordVisibility() {
-        passwordVisible = !passwordVisible
-        val pos = etPassword.selectionEnd
-        if (passwordVisible) {
-            etPassword.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            btnTogglePassword.text = "🙈"
-        } else {
-            etPassword.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            btnTogglePassword.text = "👁"
+    /** Asks for the password; without a network also for its name, because it may be hidden. */
+    private fun ask(n: WifiNetwork?) {
+        val form = DialogWifiBinding.inflate(layoutInflater)
+        val company = n?.security == Security.COMPANY
+        form.nameField.isVisible = n == null
+        form.userField.isVisible = company
+        val dialog = MaterialAlertDialogBuilder(this).setTitle(n?.name ?: getString(R.string.wifi_other)).setView(form.root)
+            .setMessage(if (company) getString(R.string.wifi_trust) else null)
+            .setPositiveButton(R.string.wifi_connect, null).setNegativeButton(R.string.cancel, null).create()
+        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        fun submit() {
+            // Spaces can belong to a Wi-Fi password, so nothing is trimmed
+            val password = form.password.text.toString()
+            val name = n?.name ?: form.name.text.toString()
+            if (name.isEmpty()) return
+            if (!company && password.length < 8 && !(n == null && password.isEmpty())) { form.passwordField.error = getString(R.string.wifi_password_short); return }
+            val security = n?.security ?: if (password.isEmpty()) Security.OPEN else Security.PASSWORD
+            dialog.dismiss()
+            connect(name) { wifi.add(name, security, password, form.user.text.toString(), hidden = n == null) }
         }
-        etPassword.setSelection(pos.coerceAtLeast(0))
+        dialog.setOnShowListener { dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener { submit() } }
+        form.password.setOnEditorActionListener { _, _, _ -> submit(); true }
+        dialog.show()
     }
 
-    private fun onConnectClicked() {
-        val ssid = selectedSsid ?: return
-        val password = etPassword.text.toString() // spaces can be part of a Wi-Fi password
-        if (password.isEmpty()) {
-            etPassword.error = "Enter password"
-            return
-        }
-        hidePasswordPanel()
-        initiateConnect(ssid, password)
+    /** [join] returns the number of an added network, null for a saved one, or -1 if Android refused. */
+    private fun connect(name: String, join: () -> Int?) {
+        views.signIn.isVisible = false
+        message(getString(R.string.wifi_connecting, name))
+        views.progress.isInvisible = false
+        val id = runCatching(join).getOrDefault(-1)
+        attempt = Attempt(name, id)
+        handler.removeCallbacks(giveUp)
+        if (id == -1) failed() else handler.postDelayed(giveUp, 30_000)
     }
 
-    // ── Connect + status polling ─────────────────────────────────────────────
-
-    private fun initiateConnect(ssid: String, password: String?) {
-        showStatus("Connecting to $ssid…", "#FFC107")
-        val ok = networkManager.connectWifi(ssid, password, networks.any { it.ssid == ssid && it.wpa3Only })
-        if (!ok) {
-            showStatus("Could not initiate connection — ensure Device Owner", "#F44336")
-            return
-        }
-        pollStatus(ssid, attempts = 0)
+    private fun failed() {
+        val a = attempt ?: return
+        attempt = null
+        // Only the new entry goes; networks that worked before stay saved
+        if (a.added != null && a.added != -1) runCatching { wifi.remove(a.added) }
+        views.progress.isInvisible = true
+        message(getString(R.string.wifi_failed, a.name))
     }
 
-    private fun pollStatus(ssid: String, attempts: Int) {
-        handler.postDelayed({
-            val current = networkManager.getCurrentSsid()
-            when {
-                current == ssid -> {
-                    showStatus("Connected to $ssid ✓", "#4CAF50")
-                    populateNetworks()
-                }
-                attempts >= MAX_POLL_ATTEMPTS -> {
-                    showStatus("Could not connect to $ssid — wrong password?", "#F44336")
-                }
-                else -> pollStatus(ssid, attempts + 1)
-            }
-        }, POLL_INTERVAL_MS)
+    private fun held(n: WifiNetwork): Boolean {
+        if (!n.saved) return false
+        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.wifi_forget, n.name)).setPositiveButton(R.string.wifi_forget_button) { _, _ -> runCatching { wifi.forget(n.name) }; refresh() }.setNegativeButton(R.string.cancel, null).show()
+        return true
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
-
-    private fun showStatus(message: String, colorHex: String) {
-        val color = android.graphics.Color.parseColor(colorHex)
-        tvStatus.text = message
-        tvStatus.setTextColor(color)
-        tvStatus.setBackgroundColor(android.graphics.Color.argb(30,
-            android.graphics.Color.red(color),
-            android.graphics.Color.green(color),
-            android.graphics.Color.blue(color)))
-        tvStatus.visibility = View.VISIBLE
-    }
-
-    private fun hasLocationPermission() =
-        ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED
-
-    private fun isSecured(r: ScanResult) =
-        r.capabilities.contains("WEP") || r.capabilities.contains("WPA") ||
-                r.capabilities.contains("PSK") || r.capabilities.contains("SAE") || r.capabilities.contains("EAP")
-
-    private fun showKeyboard() {
-        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
-            .showSoftInput(etPassword, InputMethodManager.SHOW_IMPLICIT)
-    }
-
-    private fun hideKeyboard() {
-        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
-            .hideSoftInputFromWindow(etPassword.windowToken, 0)
-    }
-
-    // ── Data + Adapter ───────────────────────────────────────────────────────
-
-    data class WifiNetwork(
-        val ssid: String,
-        val level: Int,
-        val secured: Boolean,
-        val wpa3Only: Boolean,
-        val enterprise: Boolean,
-        val connected: Boolean
-    )
-
-    inner class WifiNetworkAdapter(
-        private val items: List<WifiNetwork>,
-        private val onTap: (WifiNetwork) -> Unit,
-        private val onLongTap: (WifiNetwork) -> Unit
-    ) : RecyclerView.Adapter<WifiNetworkAdapter.VH>() {
-
-        inner class VH(view: View) : RecyclerView.ViewHolder(view) {
-            val tvBars: TextView      = view.findViewById(R.id.tvSignalIcon)
-            val tvSsid: TextView      = view.findViewById(R.id.tvSsid)
-            val tvMeta: TextView      = view.findViewById(R.id.tvMeta)
-            val tvTag: TextView       = view.findViewById(R.id.tvConnected)
-        }
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-            VH(LayoutInflater.from(parent.context)
-                .inflate(R.layout.item_wifi_network, parent, false))
-
+    private inner class Adapter : RecyclerView.Adapter<Holder>() {
         override fun getItemCount() = items.size
-
-        override fun onBindViewHolder(holder: VH, position: Int) {
+        override fun onCreateViewHolder(parent: ViewGroup, type: Int) = Holder(ItemWifiNetworkBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+        override fun onBindViewHolder(h: Holder, position: Int) {
             val n = items[position]
-            holder.tvSsid.text = n.ssid
-            holder.tvBars.text = bars(n.level)
-            holder.tvMeta.text = "${if (n.secured) "Secured" else "Open"} · ${signalLabel(n.level)}"
-            holder.tvTag.visibility = if (n.connected) View.VISIBLE else View.GONE
-            holder.itemView.setOnClickListener { onTap(n) }
-            holder.itemView.setOnLongClickListener { onLongTap(n); true }
-        }
-
-        private fun bars(level: Int) = when (level) {
-            4 -> "▂▄▆█"
-            3 -> "▂▄▆·"
-            2 -> "▂▄··"
-            1 -> "▂···"
-            else -> "····"
-        }
-
-        private fun signalLabel(level: Int) = when (level) {
-            4 -> "Excellent"
-            3 -> "Good"
-            2 -> "Fair"
-            1 -> "Weak"
-            else -> "No signal"
+            h.views.name.text = n.name
+            h.views.icon.alpha = listOf(0.4f, 0.6f, 0.8f, 1f)[n.level.coerceIn(0, 3)]
+            h.views.icon.imageTintList = getColorStateList(if (n.connected) R.color.accent else R.color.ink)
+            h.views.secured.isVisible = n.security != Security.OPEN
+            h.views.detail.setText(
+                when {
+                    n.connected -> R.string.wifi_connected
+                    n.saved -> R.string.wifi_saved
+                    n.security == Security.OPEN -> R.string.wifi_public
+                    n.security == Security.COMPANY -> R.string.wifi_company
+                    n.security == Security.OLD -> R.string.wifi_old
+                    else -> R.string.wifi_secured
+                }
+            )
+            h.views.root.setOnClickListener { tapped(n) }
+            h.views.root.setOnLongClickListener { held(n) }
         }
     }
 
-    companion object {
-        private const val POLL_INTERVAL_MS = 1500L
-        private const val MAX_POLL_ATTEMPTS = 12
-    }
+    private class Holder(val views: ItemWifiNetworkBinding) : RecyclerView.ViewHolder(views.root)
 }

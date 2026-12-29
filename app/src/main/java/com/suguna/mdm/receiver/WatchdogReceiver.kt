@@ -6,46 +6,27 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
-import android.util.Log
 import com.suguna.mdm.service.MdmWebSocketService
+import com.suguna.mdm.sync.Mdm
 
+/** Regular check: restarts the service if needed, repairs settings and asks the server for news. */
 class WatchdogReceiver : BroadcastReceiver() {
-
     override fun onReceive(context: Context, intent: Intent) {
-        Log.i(TAG, "Watchdog fired — ensuring MDM service is running")
-        context.startForegroundService(Intent(context, MdmWebSocketService::class.java))
-        scheduleNext(context)
+        val pending = goAsync()
+        MdmWebSocketService.start(context)
+        val mdm = Mdm.get(context)
+        if (intent.action != ACTION_MODE) { schedule(context); mdm.sync() }
+        mdm.reconcile { pending.finish() }
     }
 
     companion object {
-        private const val TAG = "WatchdogReceiver"
-        private const val INTERVAL_MS = 2 * 60 * 1000L // 2 minutes
-        private const val REQUEST_CODE = 9001
+        /** A class or exam starts or ends now. */
+        const val ACTION_MODE = "com.suguna.mdm.MODE"
+        private const val INTERVAL_MS = 15 * 60 * 1000L
 
         fun schedule(context: Context) {
-            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val pi = pendingIntent(context)
-            am.cancel(pi)
-            am.setExactAndAllowWhileIdle(
-                AlarmManager.ELAPSED_REALTIME_WAKEUP,
-                SystemClock.elapsedRealtime() + INTERVAL_MS,
-                pi
-            )
-            Log.i(TAG, "Watchdog scheduled in ${INTERVAL_MS / 1000}s")
+            val intent = PendingIntent.getBroadcast(context, 1, Intent(context, WatchdogReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            context.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + INTERVAL_MS, intent)
         }
-
-        fun cancel(context: Context) {
-            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            am.cancel(pendingIntent(context))
-        }
-
-        private fun scheduleNext(context: Context) = schedule(context)
-
-        private fun pendingIntent(context: Context) = PendingIntent.getBroadcast(
-            context,
-            REQUEST_CODE,
-            Intent(context, WatchdogReceiver::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
     }
 }

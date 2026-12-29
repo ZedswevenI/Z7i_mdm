@@ -1,18 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.SugunaMDM" parent="Theme.MaterialComponents.DayNight.DarkActionBar">
-        <item name="colorPrimary">@color/primary</item>
-        <item name="colorPrimaryDark">@color/primary_dark</item>
-        <item name="colorAccent">@color/accent</item>
-        <item name="android:windowBackground">@color/background</item>
+    <style name="Theme.Mdm" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorOnPrimary">@color/on_accent</item>
+        <item name="colorPrimaryContainer">@color/accent_soft</item>
+        <item name="colorOnPrimaryContainer">@color/ink</item>
+        <item name="colorSurface">@color/surface</item>
+        <item name="colorOnSurface">@color/ink</item>
+        <item name="colorOnSurfaceVariant">@color/ink_soft</item>
+        <item name="colorOutline">@color/line</item>
+        <item name="colorError">@color/bad</item>
+        <item name="android:colorBackground">@color/bg</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
+        <item name="materialAlertDialogTheme">@style/Theme.Mdm.Dialog</item>
+    </style>
+    <style name="Theme.Mdm.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">@color/surface</item>
+        <item name="elevationOverlayEnabled">false</item>
     </style>
 
-    <!-- Fullscreen dark theme for the custom launcher -->
-    <style name="Theme.MdmLauncher" parent="Theme.MaterialComponents.NoActionBar">
-        <item name="android:windowFullscreen">true</item>
-        <item name="android:windowBackground">#1A1A2E</item>
-        <item name="android:statusBarColor">#1A1A2E</item>
-        <item name="android:navigationBarColor">#1A1A2E</item>
-        <item name="android:windowShowWallpaper">false</item>
-    </style>
+    <!-- Five text sizes, used everywhere -->
+    <style name="Text"><item name="android:textColor">@color/ink</item><item name="android:fontFamily">sans-serif</item></style>
+    <style name="Text.Display"><item name="android:textSize">56sp</item><item name="android:fontFamily">sans-serif-light</item><item name="android:letterSpacing">-0.02</item><item name="android:includeFontPadding">false</item></style>
+    <style name="Text.Title"><item name="android:textSize">28sp</item><item name="android:fontFamily">sans-serif-medium</item><item name="android:letterSpacing">-0.01</item></style>
+    <style name="Text.Heading"><item name="android:textSize">17sp</item><item name="android:fontFamily">sans-serif-medium</item></style>
+    <style name="Text.Body"><item name="android:textSize">16sp</item><item name="android:lineSpacingMultiplier">1.2</item></style>
+    <style name="Text.Soft" parent="Text.Body"><item name="android:textColor">@color/ink_soft</item></style>
+    <style name="Text.Label"><item name="android:textSize">13sp</item><item name="android:textColor">@color/ink_soft</item></style>
+
+    <style name="Button.Main" parent="Widget.Material3.Button"><item name="android:minHeight">56dp</item><item name="android:textSize">16sp</item><item name="cornerRadius">14dp</item><item name="android:paddingStart">28dp</item><item name="android:paddingEnd">28dp</item></style>
+    <style name="Button.Quiet" parent="Widget.Material3.Button.TextButton"><item name="android:minHeight">48dp</item><item name="android:textSize">15sp</item><item name="cornerRadius">14dp</item></style>
+    <style name="Icon"><item name="android:layout_width">48dp</item><item name="android:layout_height">48dp</item><item name="android:background">?attr/selectableItemBackgroundBorderless</item><item name="android:scaleType">center</item></style>
+    <style name="Field" parent="Widget.Material3.TextInputLayout.OutlinedBox"><item name="boxCornerRadiusTopStart">14dp</item><item name="boxCornerRadiusTopEnd">14dp</item><item name="boxCornerRadiusBottomStart">14dp</item><item name="boxCornerRadiusBottomEnd">14dp</item></style>
 </resources>

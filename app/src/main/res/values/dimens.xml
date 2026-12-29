@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="gutter">24dp</dimen>
+    <dimen name="icon_app">60dp</dimen>
+    <dimen name="column">104dp</dimen>
+    <dimen name="reading_width">312dp</dimen>
+</resources>
