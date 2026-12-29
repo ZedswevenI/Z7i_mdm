@@ -18,7 +18,6 @@ import com.z7i.mdm.sync.Mdm
 import com.z7i.mdm.sync.PinLock
 import com.z7i.mdm.sync.PinLock.Result.*
 import com.z7i.mdm.sync.UiState
-import com.z7i.mdm.ui.PinActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.*
 import org.junit.Before
@@ -112,34 +111,36 @@ class PinTest {
         assertTrue(store.pin!!.split('|').size == 3 && !store.pin!!.contains("491738"))
     }
 
-    @Test fun `the home screen hides behind the PIN screen until it is passed`() {
+    @Test fun `the home screen hides behind the PIN until it is passed`() {
         val mdm = Mdm.get(app)
         @Suppress("UNCHECKED_CAST") val live = Mdm::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(mdm) as MutableStateFlow<UiState>
         listOf("worker", "network").forEach { f -> (Mdm::class.java.getDeclaredField(f).apply { isAccessible = true }.get(mdm) as java.util.concurrent.ExecutorService).shutdownNow(); Mdm::class.java.getDeclaredField(f).apply { isAccessible = true }.set(mdm, object : java.util.concurrent.ThreadPoolExecutor(0, 1, 1, TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue()) { override fun execute(r: Runnable) = Unit }) }
         live.value = state()
         val home = Robolectric.buildActivity(LauncherActivity::class.java).setup().get()
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(View.INVISIBLE, home.findViewById<View>(R.id.home).rootView.findViewById<ViewGroup>(android.R.id.content).getChildAt(0).visibility)
-        assertEquals(ComponentName(app, PinActivity::class.java), shadowOf(home).nextStartedActivity.component)
-
-        val screen = Robolectric.buildActivity(PinActivity::class.java).setup().get()
-        assertTrue("no screenshots", screen.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+        val cover = home.findViewById<View>(R.id.pin)
+        assertTrue(cover.isShown && cover.isClickable)
+        assertFalse("a keyboard cannot reach it", home.findViewById<View>(R.id.tablet).isShown)
+        assertTrue("no screenshots", home.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+        val screen = home
         fun press(digits: String) {
             digits.forEach { d -> listOf(R.id.row1, R.id.row2, R.id.row3, R.id.row4).flatMap { screen.findViewById<ViewGroup>(it).children.toList() }.first { (it as Button).text.toString() == d.toString() }.performClick() }
             screen.findViewById<View>(R.id.ok).performClick()
         }
         screen.onBackPressedDispatcher.onBackPressed()
-        assertFalse("Back does not leave", screen.isFinishing)
+        assertFalse("Back does not leave", screen.isFinishing || !cover.isShown)
         press("1234"); press("4917"); press("4916")
         assertFalse(mdm.pin.hasPin(live.value.policy))
         press("4917"); press("4917")
         val end = System.currentTimeMillis() + 10_000
-        while (!screen.isFinishing && System.currentTimeMillis() < end) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle() }
-        assertTrue(screen.isFinishing)
+        while (cover.isShown && System.currentTimeMillis() < end) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle() }
+        assertFalse(cover.isShown)
+        assertTrue(home.findViewById<View>(R.id.tablet).isShown)
+        assertTrue("screenshots by staff work again", home.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE == 0)
         assertFalse(mdm.pin.isLocked(live.value))
         while (shadowOf(app).nextStartedActivity != null) Unit
         mdm.onScreenOff()
         assertTrue(mdm.pin.isLocked(live.value))
-        assertEquals(Intent(app, PinActivity::class.java).component, shadowOf(app).nextStartedActivity.component)
+        assertEquals(Intent(app, LauncherActivity::class.java).component, shadowOf(app).nextStartedActivity.component)
     }
 }

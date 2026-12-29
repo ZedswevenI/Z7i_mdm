@@ -55,7 +55,7 @@ class CommandRunner private constructor(private val context: Context) {
             "END_EXAM" -> mdm.endExam().let { answer(id, it, if (it) "Exam ended" else "No exam is running") }
             "RESET_STUDENT_PIN" -> {
                 mdm.pin.reset()
-                if (mdm.pin.isLocked(mdm.state.value)) mdm.showPin()
+                if (mdm.pin.isLocked(mdm.state.value)) mdm.showHome()
                 answer(id, true, "The student chooses a new PIN")
             }
             "REBOOT" -> afterAnswer(id, "Restarting") { enforcer.reboot() }

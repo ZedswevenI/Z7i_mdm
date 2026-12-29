@@ -163,12 +163,12 @@ abstract class Screens(private val sizes: Map<String, String>) {
     @Test fun maintenance() { state(Mode.MAINTENANCE, until = now + 900_000); draw("maintenance", LauncherActivity::class.java); done() }
     @Test fun unassigned() { state(Mode.CLASSROOM, policy(0, student = null)); draw("unassigned", LauncherActivity::class.java); done() }
     private fun pinPolicy() = policy().let { it.copy(classroom = it.classroom.copy(studentPin = true)) }
-    @Test fun pinChoose() { state(Mode.CLASSROOM, pinPolicy()); draw("pin-choose", com.z7i.mdm.ui.PinActivity::class.java); done() }
+    @Test fun pinChoose() { state(Mode.CLASSROOM, pinPolicy()); draw("pin-choose", LauncherActivity::class.java); done() }
     @Test fun pinEnter() {
         state(Mode.CLASSROOM, pinPolicy())
         val pin = Mdm.get(app).pin; val wait = java.util.concurrent.CountDownLatch(1)
         pin.create("2580", pinPolicy()) { wait.countDown() }; wait.await(); pin.lock()
-        draw("pin-enter", com.z7i.mdm.ui.PinActivity::class.java) { a -> repeat(2) { (a.findViewById<ViewGroup>(R.id.row1).getChildAt(it)).performClick() } }; done()
+        draw("pin-enter", LauncherActivity::class.java) { a -> repeat(2) { (a.findViewById<ViewGroup>(R.id.row1).getChildAt(it)).performClick() } }; done()
     }
     @Test fun display() { state(Mode.CLASSROOM); com.z7i.mdm.ui.Display.setReading(app, true, 60); draw("display", com.z7i.mdm.ui.DisplayActivity::class.java); done() }
     @Test fun tablet() { state(Mode.CLASSROOM); draw("tablet", TabletActivity::class.java); done() }

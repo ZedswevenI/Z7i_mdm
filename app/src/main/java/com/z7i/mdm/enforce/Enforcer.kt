@@ -85,6 +85,11 @@ class Enforcer(private val context: Context) {
             dpm.setUninstallBlocked(admin, context.packageName, true)
             if (Build.VERSION.SDK_INT >= 30) dpm.setUserControlDisabledPackages(admin, listOf(context.packageName))
             rules.allowed.forEach { runCatching { dpm.setUninstallBlocked(admin, it, true) } }
+            // Apps that are no longer approved, and all of them while staff work on the tablet
+            val kept = store.applied("kept_apps")?.split(',').orEmpty().filter { it.isNotEmpty() }
+            val still = if (rules.mode == Mode.CLASSROOM || rules.mode == Mode.AFTER_HOURS || rules.mode == Mode.MAINTENANCE) rules.allowed else rules.allowed + kept
+            (kept - still).forEach { runCatching { dpm.setUninstallBlocked(admin, it, false) } }
+            store.setApplied("kept_apps", still.joinToString(","))
             check("selfprotection", dpm.isUninstallBlocked(admin, context.packageName))
         }
         control("messages") {

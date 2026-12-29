@@ -21,7 +21,6 @@ import android.util.Log
 import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -40,7 +39,7 @@ import com.z7i.mdm.sync.ExamStart
 import com.z7i.mdm.sync.Mdm
 import com.z7i.mdm.sync.UiState
 import com.z7i.mdm.ui.DisplayActivity
-import com.z7i.mdm.ui.PinActivity
+import com.z7i.mdm.ui.PinScreen
 import com.z7i.mdm.ui.TabletActivity
 import com.z7i.mdm.ui.WifiConnectActivity
 import com.z7i.mdm.ui.addRow
@@ -55,6 +54,7 @@ import java.util.Locale
 class LauncherActivity : AppCompatActivity() {
     private lateinit var views: ActivityLauncherBinding
     private lateinit var mdm: Mdm
+    private lateinit var pinScreen: PinScreen
     private val adapter = AppAdapter(::open)
     /** The exam whose readiness screen the student opened before it became compulsory. */
     private var preparing: String? = null
@@ -73,8 +73,9 @@ class LauncherActivity : AppCompatActivity() {
         views = ActivityLauncherBinding.inflate(layoutInflater)
         setContentView(views.root)
         preparing = savedInstanceState?.getString("preparing")
+        pinScreen = PinScreen(this, views.pin, mdm) { mdm.reconcile(); show(mdm.state.value) }
         // This is the home screen: there is nothing to go back to
-        onBackPressedDispatcher.addCallback(this) { if (preparing != null) { preparing = null; show(mdm.state.value) } }
+        onBackPressedDispatcher.addCallback(this) { if (pinScreen.isShown) pinScreen.back() else if (preparing != null) { preparing = null; show(mdm.state.value) } }
 
         views.apps.layoutManager = GridLayoutManager(this, 4)
         views.apps.adapter = adapter
@@ -116,8 +117,15 @@ class LauncherActivity : AppCompatActivity() {
     /** Lifecycle calls itself resumed only after onResume, which is too late here. */
     private var resumed = false
 
+    override fun onStop() {
+        super.onStop()
+        // Something came in front of the PIN. Bring it back
+        if (!isFinishing && !isChangingConfigurations && pinScreen.isShown && getSystemService(android.os.PowerManager::class.java).isInteractive) mdm.showHome()
+    }
+
     override fun onPause() {
         resumed = false
+        pinScreen.pause()
         mdm.homeVisible = false
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
         unregisterReceiver(ticker)
@@ -137,11 +145,12 @@ class LauncherActivity : AppCompatActivity() {
 
     // ── What is on the screen ───────────────────────────────────────────────
 
-    /** Nothing of the student is visible until the PIN screen has been passed. */
+    /** Nothing of the student is visible until the PIN has been entered. */
     private fun askForPin(state: UiState): Boolean {
         val locked = mdm.pin.isLocked(state)
-        views.root.isInvisible = locked
-        if (locked) startActivity(Intent(this, PinActivity::class.java))
+        // Covered is not enough: a USB keyboard or a screen reader would still reach what is underneath
+        views.content.visibility = if (locked) android.view.View.INVISIBLE else android.view.View.VISIBLE
+        if (locked) pinScreen.open() else pinScreen.close()
         return locked
     }
 

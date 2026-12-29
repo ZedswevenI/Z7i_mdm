@@ -3,7 +3,7 @@
     <include android:id="@+id/institute" layout="@layout/institute" />
     <ScrollView android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true" android:fitsSystemWindows="true">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:orientation="vertical" android:paddingHorizontal="@dimen/gutter" android:paddingVertical="16dp">
-            <TextView android:id="@+id/clock" style="@style/Text.Label" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            <TextView android:id="@+id/pinClock" style="@style/Text.Label" android:layout_width="wrap_content" android:layout_height="wrap_content" />
             <TextView android:id="@+id/name" style="@style/Text.Title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:gravity="center" android:accessibilityHeading="true" />
             <TextView android:id="@+id/help" style="@style/Text.Soft" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center" android:maxWidth="@dimen/reading_width" android:accessibilityLiveRegion="polite" />
             <TextView android:id="@+id/dots" style="@style/Text.Title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:letterSpacing="0.4" android:textColor="@color/accent" android:textSize="22sp" />

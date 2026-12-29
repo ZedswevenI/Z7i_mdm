@@ -4,7 +4,6 @@ import android.os.BatteryManager
 import android.os.PowerManager
 import android.widget.Toast
 import com.z7i.mdm.R
-import com.z7i.mdm.ui.PinActivity
 import java.time.ZoneId
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -184,10 +183,9 @@ class Mdm private constructor(private val context: Context) {
     /** The screen went dark. The PIN screen is put in front now, so nothing is visible when it lights up again. */
     fun onScreenOff() {
         pin.lock()
-        if (pin.isLocked(state.value)) showPin()
+        // The home screen asks for the PIN
+        if (pin.isLocked(state.value)) showHome()
     }
-
-    fun showPin() = runCatching { context.startActivity(Intent(context, PinActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 
     fun showHome() = runCatching { context.startActivity(Intent(context, LauncherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 

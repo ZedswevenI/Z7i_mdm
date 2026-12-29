@@ -89,6 +89,15 @@ class EnforcerTest {
         }
     }
 
+    @Test fun `approved apps cannot be uninstalled, except by staff`() {
+        fun kept() = dpm.isUninstallBlocked(admin, "app.learn")
+        apply(Mode.CLASSROOM); assertTrue(kept())
+        apply(Mode.EXAM); assertTrue("not during an exam either", kept())
+        apply(Mode.MAINTENANCE); assertFalse(kept())
+        assertTrue("never this app", dpm.isUninstallBlocked(admin, app.packageName))
+        apply(Mode.CLASSROOM); assertTrue(kept())
+    }
+
     @Test fun `an app is not told again about settings it already has`() {
         apply(Mode.CLASSROOM)
         val told = org.robolectric.shadow.api.Shadow.extract<FullPolicyManager>(dpm).told
