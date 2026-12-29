@@ -95,21 +95,28 @@ class LauncherActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
         registerReceiver(ticker, IntentFilter(Intent.ACTION_TIME_TICK).apply { addAction(Intent.ACTION_BATTERY_CHANGED) })
         showTime()
         mdm.reconcile()
+        // The kiosk first, so that the PIN screen opens inside it
+        matchKiosk()
         askForPin(mdm.state.value)
         views.root.post(::matchKiosk)
         returnToExam()
     }
 
+    /** Lifecycle calls itself resumed only after onResume, which is too late here. */
+    private var resumed = false
+
     override fun onPause() {
+        resumed = false
         unregisterReceiver(ticker)
         super.onPause()
     }
 
     private fun matchKiosk() {
-        if (isFinishing || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        if (isFinishing || !resumed) return
         val wanted = getSystemService(DevicePolicyManager::class.java).isLockTaskPermitted(packageName)
         val active = getSystemService(ActivityManager::class.java).lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
         try {
@@ -236,7 +243,7 @@ class LauncherActivity : AppCompatActivity() {
             preparing = null
             when (result) {
                 is ExamStart.Started -> { launches.clear(); openExam(result.exam) }
-                is ExamStart.Refused -> mdm.state.value.decision.exam?.let { preparing = it.id; showChecks(it, mdm.state.value.decision.mode == Mode.EXAM_READY, result.checks) }
+                is ExamStart.Refused -> mdm.state.value.decision.exam?.let { preparing = it.id; showChecks(it, mdm.state.value.decision.mode == Mode.EXAM_READY, result.checks) } ?: show(mdm.state.value)
             }
         }
     }

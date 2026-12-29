@@ -94,6 +94,16 @@ class CoreTest {
         assertNull("battery unknown", kind(hour, Int.MIN_VALUE))
     }
 
+    @Test fun `a false time after a restart loosens nothing`() {
+        val night = Schedule("Asia/Kolkata", listOf(Period(setOf(1), 540, 960)), setOf("app.game"))
+        val p = policy(listOf(exam()), schedule = night)
+        val lastKnown = t0 + hour; val pretended = t0 + 12 * hour
+        assertEquals("an exam goes on", Mode.EXAM, ModeEngine.decide(p, ExamMemory("e"), 0, pretended, lastKnown).mode)
+        assertEquals("and cannot be skipped", Mode.EXAM_READY, ModeEngine.decide(p, ExamMemory(), 0, pretended, lastKnown).mode)
+        assertEquals("no free time", Mode.CLASSROOM, ModeEngine.decide(policy(schedule = night), ExamMemory(), 0, pretended, lastKnown).mode)
+        assertEquals("the server's time counts", Mode.AFTER_HOURS, ModeEngine.decide(p, ExamMemory("e"), 0, pretended).mode)
+    }
+
     @Test fun `no sign-in page, and so no web, during exams and while locked`() =
         assertEquals(setOf(Mode.EXAM, Mode.EXAM_READY, Mode.LOCKED), Mode.values().filterNot { it.allowsSignInPage }.toSet())
 

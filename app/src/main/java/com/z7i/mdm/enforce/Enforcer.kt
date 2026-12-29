@@ -119,6 +119,9 @@ class Enforcer(private val context: Context) {
         }
     }
 
+    /** Without the extra flag, an approved app could open any other app inside its own window. */
+    private fun features(rules: Rules) = rules.lockTaskFeatures or if (Build.VERSION.SDK_INT >= 30) DevicePolicyManager.LOCK_TASK_FEATURE_BLOCK_ACTIVITY_START_IN_TASK else 0
+
     private fun kiosk(rules: Rules): ControlResult {
         val home = ComponentName(context, LauncherActivity::class.java)
         val filter = IntentFilter(Intent.ACTION_MAIN).apply {
@@ -127,13 +130,13 @@ class Enforcer(private val context: Context) {
         }
         if (rules.kiosk) {
             dpm.addPersistentPreferredActivity(admin, filter, home)
-            if (Build.VERSION.SDK_INT >= 28) dpm.setLockTaskFeatures(admin, rules.lockTaskFeatures)
+            if (Build.VERSION.SDK_INT >= 28) dpm.setLockTaskFeatures(admin, features(rules))
         } else if (rules.mode != Mode.MAINTENANCE) {
             dpm.clearPackagePersistentPreferredActivities(admin, context.packageName)
         }
         val listed = dpm.getLockTaskPackages(admin).toSet()
-        val features = Build.VERSION.SDK_INT < 28 || !rules.kiosk || dpm.getLockTaskFeatures(admin) == rules.lockTaskFeatures
-        val ok = features && listed == if (rules.kiosk) rules.allowed + context.packageName else emptySet<String>()
+        val features = Build.VERSION.SDK_INT < 28 || !rules.kiosk || dpm.getLockTaskFeatures(admin) == features(rules)
+        val ok = features && listed == if (rules.kiosk) apps.kioskList(rules) else emptySet<String>()
         return ControlResult("kiosk", if (ok) APPLIED else FAILED, if (ok) "" else "Kiosk list differs")
     }
 

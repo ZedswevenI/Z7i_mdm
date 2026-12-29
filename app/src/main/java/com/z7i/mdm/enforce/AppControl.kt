@@ -21,7 +21,7 @@ class AppControl(private val context: Context, private val dpm: DevicePolicyMana
 
     @Suppress("DEPRECATION")
     fun apply(rules: Rules): ControlResult {
-        val wanted = if (rules.kiosk) (openable() + ASSISTANTS.filter(::isPresent)) - rules.allowed - protected() else if (rules.mode == com.z7i.mdm.core.Mode.MAINTENANCE) emptySet() else STORES.filter(::isPresent).toSet()
+        val wanted = if (rules.kiosk) (openable() + ASSISTANTS.filter(::isPresent)) - rules.allowed - helpers(rules) - protected() else if (rules.mode == com.z7i.mdm.core.Mode.MAINTENANCE) emptySet() else STORES.filter(::isPresent).toSet()
         val before = store.blockedApps
 
         // 1. Give back what is allowed now, before anything is taken away
@@ -30,7 +30,7 @@ class AppControl(private val context: Context, private val dpm: DevicePolicyMana
         release.forEach { hide(it, false) }
 
         // 2. The lock task list in one step: apps that stay allowed are never dropped, so they keep running
-        if (rules.kiosk) dpm.setLockTaskPackages(admin, (rules.allowed + context.packageName).toTypedArray())
+        if (rules.kiosk) dpm.setLockTaskPackages(admin, kioskList(rules).toTypedArray())
 
         // 3. Block the rest. Android refuses to suspend a few apps, such as the store; stores are hidden instead
         store.blockedApps = wanted + before.filter { it in wanted }
@@ -41,10 +41,26 @@ class AppControl(private val context: Context, private val dpm: DevicePolicyMana
         if (!rules.kiosk) dpm.setLockTaskPackages(admin, emptyArray())
         return when {
             stillAllowed.isNotEmpty() -> ControlResult(KEY, FAILED, "Could not open: ${stillAllowed.joinToString()}")
-            // These cannot start in lock task mode either, which is checked separately
+            // These cannot start in lock task mode either: the list and its features are checked separately
             open.isNotEmpty() -> ControlResult(KEY, APPLIED, "Blocked by kiosk only: ${open.joinToString()}")
             else -> ControlResult(KEY, APPLIED)
         }
+    }
+
+    fun kioskList(rules: Rules): Set<String> = rules.allowed + helpers(rules) + context.packageName
+
+    /**
+     * Parts of Android that approved apps need inside the kiosk: the question for a permission and, except in exams,
+     * choosing a file or photo. Everything else an app tries to open is blocked.
+     */
+    private fun helpers(rules: Rules): Set<String> {
+        if (rules.allowed.isEmpty()) return emptySet()
+        val pick = if (rules.mode == com.z7i.mdm.core.Mode.EXAM) emptyList() else listOf(
+            Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),
+            Intent("android.provider.action.PICK_IMAGES").setType("image/*")
+        )
+        return (pick + Intent("android.content.pm.action.REQUEST_PERMISSIONS")).mapNotNull { pm.resolveActivity(it, PackageManager.MATCH_SYSTEM_ONLY)?.activityInfo }
+            .filter { it.packageName != "android" && it.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 }.map { it.packageName }.toSet()
     }
 
     /** Blocks an app that was installed or enabled after the rules were applied. */
@@ -67,9 +83,11 @@ class AppControl(private val context: Context, private val dpm: DevicePolicyMana
     fun applyBrowser(rules: Rules): ControlResult {
         if (rules.websites.isEmpty()) return ControlResult(BROWSER_KEY, APPLIED, "Browser blocked")
         if (!isPresent(Rules.BROWSER)) return ControlResult(BROWSER_KEY, FAILED, "Chrome is not installed")
+        // Only encrypted: over plain http, a hotspot could answer in the name of an approved website
+        val addresses = rules.websites.map { "https://$it" }
         val config = Bundle().apply {
             putStringArray("URLBlocklist", arrayOf("*"))
-            putStringArray("URLAllowlist", rules.websites.toTypedArray())
+            putStringArray("URLAllowlist", addresses.toTypedArray())
             putInt("IncognitoModeAvailability", 1)
             putInt("DeveloperToolsAvailability", 2)
             putInt("DownloadRestrictions", 3)
@@ -81,7 +99,7 @@ class AppControl(private val context: Context, private val dpm: DevicePolicyMana
         }
         dpm.setApplicationRestrictions(admin, Rules.BROWSER, config)
         val active = dpm.getApplicationRestrictions(admin, Rules.BROWSER).getStringArray("URLAllowlist")
-        return if (active?.toList() == rules.websites) ControlResult(BROWSER_KEY, APPLIED) else ControlResult(BROWSER_KEY, FAILED, "Chrome settings were not saved")
+        return if (active?.toList() == addresses) ControlResult(BROWSER_KEY, APPLIED) else ControlResult(BROWSER_KEY, FAILED, "Chrome settings were not saved")
     }
 
     private fun suspend(packages: List<String>, on: Boolean): List<String> =

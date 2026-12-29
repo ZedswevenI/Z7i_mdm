@@ -26,12 +26,16 @@ data class Decision(
 /** Decides which rules apply. Needs no network: everything comes from the stored policy and the clock. */
 object ModeEngine {
 
-    fun decide(policy: Policy?, memory: ExamMemory, maintenanceUntil: Long, now: Long): Decision {
+    /**
+     * [certain] is a time that has surely passed; it is earlier than [now] when the clock could be false. Then nothing gets
+     * looser: exams do not end and the time after class does not begin until the server has given the time.
+     */
+    fun decide(policy: Policy?, memory: ExamMemory, maintenanceUntil: Long, now: Long, certain: Long = now): Decision {
         val times = mutableListOf<Long>()
         if (maintenanceUntil > now) return Decision(Mode.MAINTENANCE, nextChangeAt = maintenanceUntil)
         if (policy == null) return Decision(Mode.UNASSIGNED)
 
-        val open = policy.exams.filter { it.endsAt > now && it.id !in memory.finishedIds }.sortedBy { it.startsAt }
+        val open = policy.exams.filter { it.endsAt > certain && it.id !in memory.finishedIds }.sortedBy { it.startsAt }
         open.forEach { times += listOf(it.opensAt, it.startsAt, it.endsAt) }
         policy.classroom.schedule?.let { times += nextBoundary(it, now) }
         val next = times.filter { it > now }.minOrNull()
@@ -41,7 +45,7 @@ object ModeEngine {
 
         val current = open.firstOrNull { it.opensAt <= now }
         if (current != null && current.mandatory && current.startsAt <= now) return Decision(Mode.EXAM_READY, current, next)
-        val inClass = policy.classroom.schedule?.let { isInPeriod(it, now) } ?: true
+        val inClass = certain < now || policy.classroom.schedule?.let { isInPeriod(it, now) } ?: true
         return Decision(if (inClass) Mode.CLASSROOM else Mode.AFTER_HOURS, current, next)
     }
 

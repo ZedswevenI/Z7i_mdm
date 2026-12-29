@@ -161,7 +161,7 @@ class EndToEndTest {
         restarted.useCode("maintenance", code) { results += it }
         until("codes") { true.takeIf { results.size == 6 } }
         assertEquals(List(5) { Mdm.CodeResult.WRONG } + Mdm.CodeResult.WAIT, results)
-        store.codesBlockedUntil = 0
+        store.setCodesBlockedUntil("maintenance", 0)
         restarted.useCode("maintenance", code) { results += it }
         mode(restarted, Mode.MAINTENANCE)
         restarted.endMaintenance(); mode(restarted, Mode.CLASSROOM)

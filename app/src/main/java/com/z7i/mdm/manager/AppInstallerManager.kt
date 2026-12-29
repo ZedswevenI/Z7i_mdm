@@ -40,13 +40,15 @@ class AppInstallerManager(private val context: Context, private val http: OkHttp
     fun needsInstall(r: Release): Boolean = installedSha(r.packageName) != r.sha256 && !waiting(r)
 
     /** Downloads, checks and hands the file to Android. Returns what went wrong, or null. The result arrives in [InstallResultReceiver]. */
-    fun install(r: Release): String? {
+    fun install(r: Release, stillAllowed: () -> Boolean): String? {
         val file = File(folder, "${r.packageName}.apk")
         val problem = try {
             download(r.url, file)
             when {
                 file.inputStream().use(::sha256) != r.sha256 -> "The file is not the one staff checked"
                 archivePackage(file) != r.packageName -> "The file contains a different app"
+                // The download can take minutes, and an exam may have begun
+                !stillAllowed() -> POSTPONED
                 else -> { commit(r, file); null }
             }
         } catch (e: IOException) {
@@ -56,7 +58,7 @@ class AppInstallerManager(private val context: Context, private val http: OkHttp
         } finally {
             file.delete()
         }
-        if (problem != null) failed(r.packageName, r.sha256)
+        if (problem != null && problem != POSTPONED) failed(r.packageName, r.sha256)
         return problem
     }
 
@@ -118,6 +120,7 @@ class AppInstallerManager(private val context: Context, private val http: OkHttp
     }
 
     companion object {
+        const val POSTPONED = "postponed"
         const val EXTRA_PACKAGE = "mdm_package"
         const val EXTRA_SHA = "mdm_sha"
     }

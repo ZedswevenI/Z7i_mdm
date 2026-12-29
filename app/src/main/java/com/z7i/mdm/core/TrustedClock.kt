@@ -18,6 +18,12 @@ class TrustedClock(context: Context) {
     /** True once the server has given the time since the last restart. */
     fun isConfirmed(): Boolean = prefs.contains(SERVER) && prefs.getInt(BOOT, -2) == boot()
 
+    /** A time that has certainly passed. Without the server since the last restart, a hotspot could have given the tablet a false time. */
+    fun certain(): Long = if (isConfirmed()) now() else prefs.getLong(SERVER, 0)
+
+    /** Remembers how late it is, for the time after a restart without the server. */
+    fun checkpoint() { if (isConfirmed()) set(now()) }
+
     fun now(): Long {
         val server = prefs.getLong(SERVER, 0)
         if (isConfirmed()) return server + SystemClock.elapsedRealtime() - prefs.getLong(ELAPSED, 0)

@@ -42,7 +42,7 @@
         <receiver android:name=".manager.InstallResultReceiver" android:exported="false">
                     </receiver>
 
-        <activity android:name=".ui.PinActivity" android:exported="false" android:launchMode="singleTop" android:excludeFromRecents="true" android:configChanges="keyboard|keyboardHidden" />
+        <activity android:name=".ui.PinActivity" android:lockTaskMode="if_whitelisted" android:exported="false" android:launchMode="singleTop" android:excludeFromRecents="true" android:configChanges="keyboard|keyboardHidden" />
         <activity android:name=".ui.DisplayActivity" android:exported="false" />
 
         <activity
@@ -85,6 +85,7 @@
         <!-- Custom MDM Launcher (Home Screen) -->
         <activity
             android:name=".LauncherActivity"
+            android:lockTaskMode="if_whitelisted"
             android:exported="true"
             android:launchMode="singleTask"
             android:stateNotNeeded="true"

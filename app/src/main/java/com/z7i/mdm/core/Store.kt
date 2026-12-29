@@ -88,19 +88,19 @@ class Store private constructor(context: Context) {
         set(v) {
             prefs.edit().putString("exam_entered", v.enteredId).putStringSet("exam_finished", v.finishedIds.toList().takeLast(50).toSet()).commit()
         }
-    var maintenanceUntil: Long
-        get() = prefs.getLong("maintenance", 0)
-        set(v) { prefs.edit().putLong("maintenance", v).commit() }
-    var failedCodes: Int
-        get() = prefs.getInt("code_failures", 0)
-        set(v) { prefs.edit().putInt("code_failures", v).commit() }
+    /** Start of the tablet and time since then. Not a time of day, which could be moved; a restart ends maintenance. */
+    var maintenance: Pair<Int, Long>
+        get() = prefs.getInt("maintenance_boot", -1) to prefs.getLong("maintenance_end", 0)
+        set(v) { prefs.edit().putInt("maintenance_boot", v.first).putLong("maintenance_end", v.second).commit() }
+    // For each purpose, so that nobody can block the exam code by typing nonsense under "Forgot PIN"
+    fun failedCodes(purpose: String) = prefs.getInt("code_failures_$purpose", 0)
+    fun setFailedCodes(purpose: String, v: Int) { prefs.edit().putInt("code_failures_$purpose", v).commit() }
     /** A staff code works once, so a student who saw it being typed gains nothing. */
     var usedCodes: Set<String>
         get() = prefs.getStringSet("codes_used", emptySet())!!.toSet()
         set(v) { prefs.edit().putStringSet("codes_used", v).commit() }
-    var codesBlockedUntil: Long
-        get() = prefs.getLong("code_block", 0)
-        set(v) { prefs.edit().putLong("code_block", v).commit() }
+    fun codesBlockedUntil(purpose: String) = prefs.getLong("code_block_$purpose", 0)
+    fun setCodesBlockedUntil(purpose: String, v: Long) { prefs.edit().putLong("code_block_$purpose", v).commit() }
 
     // ── The student's PIN ───────────────────────────────────────────────────
     /** Student, salt and hash. Encrypted with a key of this tablet, because a short PIN alone is quick to guess. */

@@ -54,6 +54,9 @@ class PinActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // After a restart this can be the first screen. Without the kiosk, the list of recent apps would lead past it
+        val kiosk = getSystemService(android.app.admin.DevicePolicyManager::class.java).isLockTaskPermitted(packageName)
+        if (kiosk && getSystemService(android.app.ActivityManager::class.java).lockTaskModeState == android.app.ActivityManager.LOCK_TASK_MODE_NONE) runCatching { startLockTask() }
         startAgain(null)
     }
 

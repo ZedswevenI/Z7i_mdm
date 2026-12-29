@@ -62,7 +62,10 @@ class WifiConnectActivity : AppCompatActivity() {
         views.networks.layoutManager = LinearLayoutManager(this)
         views.networks.adapter = Adapter()
         views.other.setOnClickListener { ask(null) }
-        views.signIn.setOnClickListener { if (mayBrowse()) wifi.wifiNetwork()?.let { startActivity(Intent(this, PortalActivity::class.java).putExtra(PortalActivity.NETWORK, it)) } }
+        // A hotspot can pretend to need a sign-in page and show the whole web in it, so staff decide
+        views.signIn.setOnClickListener {
+            if (mayBrowse()) askStaffCode("wifi", R.string.portal_open) { wifi.wifiNetwork()?.let { startActivity(Intent(this, PortalActivity::class.java).putExtra(PortalActivity.NETWORK, it)) } }
+        }
         com.z7i.mdm.sync.Mdm.get(this).enforcer.grantOwnPermissions()
     }
 

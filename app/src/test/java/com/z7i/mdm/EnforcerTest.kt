@@ -82,7 +82,7 @@ class EnforcerTest {
         assertFalse(Rules.BROWSER in blocked())
         dpm.getApplicationRestrictions(admin, Rules.BROWSER).let {
             assertArrayEquals(arrayOf("*"), it.getStringArray("URLBlocklist"))
-            assertArrayEquals(arrayOf("ncert.nic.in"), it.getStringArray("URLAllowlist"))
+            assertArrayEquals(arrayOf("https://ncert.nic.in"), it.getStringArray("URLAllowlist"))
         }
         apply(Mode.EXAM, policy(classroom(listOf("ncert.nic.in"))))
         assertTrue("not in an exam without websites", Rules.BROWSER in blocked())

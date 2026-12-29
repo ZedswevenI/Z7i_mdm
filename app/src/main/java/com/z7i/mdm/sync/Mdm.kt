@@ -83,7 +83,10 @@ class Mdm private constructor(private val context: Context) {
     }
 
     fun now() = clock.now()
-    private fun decide() = ModeEngine.decide(store.policy, store.exam, store.maintenanceUntil, clock.now())
+    private fun decide() = clock.now().let { ModeEngine.decide(store.policy, store.exam, maintenanceUntil(it), it, clock.certain()) }
+
+    private fun boot() = android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0)
+    private fun maintenanceUntil(now: Long) = store.maintenance.let { (boot, end) -> if (boot == boot()) now + end - android.os.SystemClock.elapsedRealtime() else 0 }
 
     fun event(type: String, vararg data: Pair<String, Any?>) = store.addEvent(type, clock.now(), mapOf(*data))
 
@@ -91,7 +94,7 @@ class Mdm private constructor(private val context: Context) {
 
     /** Makes the tablet match the stored policy. Safe to call at any time and as often as needed. */
     fun reconcile(done: (() -> Unit)? = null) = worker.execute {
-        guarded { applyNow(); remindToCharge() }
+        guarded { clock.checkpoint(); applyNow(); remindToCharge() }
         done?.let(main::post)
     }
 
@@ -130,7 +133,7 @@ class Mdm private constructor(private val context: Context) {
         if (before.mode == Mode.EXAM && after.mode != Mode.EXAM) {
             val exam = before.exam
             if (exam != null && exam.id !in store.exam.finishedIds) {
-                val timeUp = exam.endsAt <= clock.now()
+                val timeUp = exam.endsAt <= clock.certain()
                 if (timeUp || after.mode != Mode.LOCKED && after.mode != Mode.MAINTENANCE) finish(exam.id, if (timeUp) "time" else "server")
             }
         }
@@ -181,7 +184,12 @@ class Mdm private constructor(private val context: Context) {
     /** Turns the exam rules on first and checks them. Only if all of them are active does the exam begin. */
     fun startExam(done: (ExamStart) -> Unit) = worker.execute {
         val exam = decide().exam
-        if (exam == null) { reconcile(); return@execute }
+        if (exam == null) {
+            // Cancelled or over since the button was drawn. The screen must hear about it, or it would wait forever
+            guarded { applyNow() }
+            main.post { done(ExamStart.Refused(emptyList())) }
+            return@execute
+        }
         val before = store.exam
         store.exam = before.copy(enteredId = exam.id)
         guarded { applyNow() }
@@ -225,15 +233,16 @@ class Mdm private constructor(private val context: Context) {
         val used = store.usedCodes.filter { now - it.substringAfterLast('|').toLong() < USED_CODE_MS }.toSet()
         val fresh = used.none { it.startsWith("$purpose|$digits|") }
         val result = when {
-            now < store.codesBlockedUntil -> CodeResult.WAIT
+            now < store.codesBlockedUntil(purpose) -> CodeResult.WAIT
             secret != null && fresh && RecoveryCode.matches(secret, purpose, code, now) -> {
                 store.usedCodes = used + "$purpose|$digits|$now"
-                store.failedCodes = 0
+                store.setFailedCodes(purpose, 0)
                 when (purpose) {
                     "exam" -> state.value.decision.exam?.let { finish(it.id, "staff_code") }
                     "pin" -> pin.reset()
+                    "wifi" -> event("SIGN_IN_PAGE_ALLOWED")
                     else -> {
-                        store.maintenanceUntil = now + MAINTENANCE_MS
+                        store.maintenance = boot() to android.os.SystemClock.elapsedRealtime() + MAINTENANCE_MS
                         event("MAINTENANCE_STARTED")
                     }
                 }
@@ -241,9 +250,10 @@ class Mdm private constructor(private val context: Context) {
                 CodeResult.ACCEPTED
             }
             else -> {
-                val failures = store.failedCodes + 1
-                store.failedCodes = failures
-                if (failures % 5 == 0) store.codesBlockedUntil = now + 15 * 60_000L * (failures / 5)
+                val failures = store.failedCodes(purpose) + 1
+                store.setFailedCodes(purpose, failures)
+                // Eight digits: five tries in 15 minutes are safe, and staff never have to wait longer
+                if (failures % 5 == 0) store.setCodesBlockedUntil(purpose, now + 15 * 60_000L)
                 event("RECOVERY_CODE_REFUSED", "purpose" to purpose)
                 CodeResult.WRONG
             }
@@ -251,7 +261,7 @@ class Mdm private constructor(private val context: Context) {
         main.post { done(result) }
     }
 
-    fun endMaintenance() = worker.execute { store.maintenanceUntil = 0; guarded { applyNow() } }
+    fun endMaintenance() = worker.execute { store.maintenance = -1 to 0L; guarded { applyNow() } }
 
     // ── Server ──────────────────────────────────────────────────────────────
 
@@ -313,7 +323,9 @@ class Mdm private constructor(private val context: Context) {
             if (decide().mode == Mode.EXAM) return
             if (!installer.needsInstall(r)) continue
             _state.update { it.copy(installs = it.installs + (r.packageName to null)) }
-            installer.install(r)?.let { problem -> installFailed(r.packageName, problem) }
+            val problem = installer.install(r) { decide().mode != Mode.EXAM }
+            if (problem == AppInstallerManager.POSTPONED) { _state.update { it.copy(installs = it.installs - r.packageName) }; return }
+            problem?.let { installFailed(r.packageName, it) }
         }
     }
 
