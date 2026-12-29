@@ -150,18 +150,7 @@ class MainActivity : AppCompatActivity() {
         binding.tvDeviceId.text = deviceInfoManager.getDeviceId().take(12) + "..."
 
         binding.cardEnroll.visibility = if (isOwner) View.GONE else View.VISIBLE
-        binding.cardRemoveMdm.visibility = if (isOwner) View.VISIBLE else View.GONE
         binding.cardStudentEnroll.visibility = if (isOwner) View.VISIBLE else View.GONE
-
-        binding.btnRemoveMdm.setOnClickListener {
-            try {
-                dpm.clearDeviceOwnerApp(packageName)
-                Toast.makeText(this, "MDM removed. You can now uninstall the app.", Toast.LENGTH_LONG).show()
-                refreshStatus()
-            } catch (e: Exception) {
-                Toast.makeText(this, "Failed: ${e.message}", Toast.LENGTH_LONG).show()
-            }
-        }
 
         // Restore provisioning flags if we just became Device Owner
         if (isOwner) {

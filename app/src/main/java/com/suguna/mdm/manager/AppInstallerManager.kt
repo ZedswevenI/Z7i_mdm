@@ -17,23 +17,26 @@ class AppInstallerManager(private val context: Context) {
     companion object {
         private const val TAG = "AppInstallerManager"
         const val ACTION_INSTALL_COMPLETE = "com.suguna.mdm.INSTALL_COMPLETE"
-        const val ACTION_UNINSTALL_COMPLETE = "com.suguna.mdm.UNINSTALL_COMPLETE"
         const val EXTRA_APP_LABEL = "app_label"
         const val EXTRA_APK_PATH = "apk_path"
+        private const val UNKNOWN_PACKAGE = "unknown"
         const val EXTRA_TARGET_PACKAGE = "target_package"
-        const val EXTRA_REINSTALL_ATTEMPTED = "reinstall_attempted"
     }
 
     /**
      * Downloads an APK from the given URL and performs a silent install.
      * @param packageName used to name the cached APK file uniquely, avoiding collisions.
      */
-    fun installAppFromUrl(url: String, packageName: String = "unknown"): Boolean {
+    fun installAppFromUrl(url: String, packageName: String = UNKNOWN_PACKAGE): Boolean {
         thread {
             try {
                 Log.i(TAG, "Starting download for $packageName from $url")
                 val apkFile = downloadFile(url, packageName) ?: return@thread
                 Log.i(TAG, "Download complete: ${apkFile.absolutePath}")
+                if (!isExpectedPackage(apkFile, packageName)) {
+                    apkFile.delete()
+                    return@thread
+                }
                 performSilentInstall(apkFile)
             } catch (e: Exception) {
                 Log.e(TAG, "Installation flow failed for $packageName: ${e.message}")
@@ -59,6 +62,11 @@ class AppInstallerManager(private val context: Context) {
                 if (apkInfo == null) {
                     apkFile.delete()
                     mainThread { onResult("Could not read APK info for $packageName") }
+                    return@thread
+                }
+                if (!isExpectedPackage(apkFile, packageName)) {
+                    apkFile.delete()
+                    mainThread { onResult("The downloaded file is not $packageName") }
                     return@thread
                 }
                 checkVersionAndInstall(apkFile, packageName, apkInfo, onResult)
@@ -153,6 +161,15 @@ class AppInstallerManager(private val context: Context) {
         }
     }
 
+    /** Stops a wrong or swapped download from being installed under another app's name. */
+    private fun isExpectedPackage(apkFile: File, expected: String): Boolean {
+        if (expected == UNKNOWN_PACKAGE) return true
+        @Suppress("DEPRECATION")
+        val actual = context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)?.packageName
+        if (actual != expected) Log.e(TAG, "Expected $expected but the APK is $actual — not installed")
+        return actual == expected
+    }
+
     private fun mainThread(block: () -> Unit) {
         android.os.Handler(android.os.Looper.getMainLooper()).post(block)
     }
@@ -160,6 +177,10 @@ class AppInstallerManager(private val context: Context) {
     private fun downloadFile(urlStr: String, packageName: String): File? {
         return try {
             val url = URL(urlStr)
+            if (url.protocol != "https" && !com.suguna.mdm.BuildConfig.DEBUG) {
+                Log.e(TAG, "Refusing to download an app without HTTPS")
+                return null
+            }
             val connection = url.openConnection() as HttpURLConnection
             connection.connect()
 
@@ -190,39 +211,10 @@ class AppInstallerManager(private val context: Context) {
         }
     }
 
-    /**
-     * Silently removes [packageName] (Device Owner needs no confirmation). The result is
-     * delivered to [InstallResultReceiver] as ACTION_UNINSTALL_COMPLETE, carrying [apkFile]
-     * so the receiver can reinstall the new build once the old one is gone.
-     */
-    fun uninstallThenReinstall(packageName: String, apkFile: File, label: String): Boolean {
-        return try {
-            val intent = Intent(context, InstallResultReceiver::class.java).apply {
-                action = ACTION_UNINSTALL_COMPLETE
-                putExtra(EXTRA_TARGET_PACKAGE, packageName)
-                putExtra(EXTRA_APP_LABEL, label)
-                putExtra(EXTRA_APK_PATH, apkFile.absolutePath)
-            }
-            val pendingIntent = PendingIntent.getBroadcast(
-                context,
-                packageName.hashCode(),
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-            )
-            Log.i(TAG, "Uninstalling $packageName before reinstall ($label)")
-            context.packageManager.packageInstaller.uninstall(packageName, pendingIntent.intentSender)
-            true
-        } catch (e: Exception) {
-            Log.e(TAG, "Uninstall failed for $packageName: ${e.message}")
-            false
-        }
-    }
-
     /** Hands the APK to Android's PackageInstaller. Returns false if the session could not even be committed. */
     fun performSilentInstall(
         apkFile: File,
-        label: String = apkFile.nameWithoutExtension,
-        reinstallAttempted: Boolean = false
+        label: String = apkFile.nameWithoutExtension
     ): Boolean {
         return try {
             val packageInstaller = context.packageManager.packageInstaller
@@ -250,7 +242,6 @@ class AppInstallerManager(private val context: Context) {
                 action = ACTION_INSTALL_COMPLETE
                 putExtra(EXTRA_APP_LABEL, label)
                 putExtra(EXTRA_APK_PATH, apkFile.absolutePath)
-                putExtra(EXTRA_REINSTALL_ATTEMPTED, reinstallAttempted)
             }
             val pendingIntent = PendingIntent.getBroadcast(
                 context,

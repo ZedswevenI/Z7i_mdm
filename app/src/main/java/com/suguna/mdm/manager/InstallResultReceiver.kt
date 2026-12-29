@@ -18,11 +18,6 @@ class InstallResultReceiver : BroadcastReceiver() {
         val label = intent.getStringExtra(AppInstallerManager.EXTRA_APP_LABEL) ?: packageName ?: "App"
         val apkFile = intent.getStringExtra(AppInstallerManager.EXTRA_APK_PATH)?.let { File(it) }
 
-        if (intent.action == AppInstallerManager.ACTION_UNINSTALL_COMPLETE) {
-            handleUninstallResult(context, status, message, label, apkFile)
-            return
-        }
-
         when (status) {
             PackageInstaller.STATUS_SUCCESS -> {
                 apkFile?.delete()
@@ -42,36 +37,11 @@ class InstallResultReceiver : BroadcastReceiver() {
             }
             else -> {
                 Log.e(TAG, "Installation failed for $packageName: status=$status, $message")
-                val alreadyRetried = intent.getBooleanExtra(AppInstallerManager.EXTRA_REINSTALL_ATTEMPTED, false)
-                val conflictPackage = packageName ?: apkFile?.let { readPackageName(context, it) }
-
-                if (isSignatureMismatch(message) && !alreadyRetried && apkFile?.exists() == true && conflictPackage != null) {
-                    Toast.makeText(context, "$label was signed with a different key — replacing it…", Toast.LENGTH_LONG).show()
-                    if (!AppInstallerManager(context).uninstallThenReinstall(conflictPackage, apkFile, label)) {
-                        apkFile.delete()
-                        Toast.makeText(context, "$label: could not remove the old version", Toast.LENGTH_LONG).show()
-                    }
-                    return
-                }
-
+                // A different signing key means the APK is not from us: the installed app stays as it is
                 apkFile?.delete()
                 Toast.makeText(context, "$label install failed: ${friendlyReason(status, message)}", Toast.LENGTH_LONG).show()
             }
         }
-    }
-
-    private fun handleUninstallResult(context: Context, status: Int, message: String?, label: String, apkFile: File?) {
-        if (status == PackageInstaller.STATUS_SUCCESS && apkFile?.exists() == true) {
-            Log.i(TAG, "Old $label removed — reinstalling from ${apkFile.name}")
-            if (!AppInstallerManager(context).performSilentInstall(apkFile, label, reinstallAttempted = true)) {
-                apkFile.delete()
-                Toast.makeText(context, "$label: old version removed but reinstall could not start", Toast.LENGTH_LONG).show()
-            }
-            return
-        }
-        apkFile?.delete()
-        Log.e(TAG, "Uninstall failed for $label: status=$status, $message")
-        Toast.makeText(context, "$label: could not remove the old version (${friendlyReason(status, message)})", Toast.LENGTH_LONG).show()
     }
 
     private fun repushEnrollmentConfig(context: Context) {
@@ -79,10 +49,6 @@ class InstallResultReceiver : BroadcastReceiver() {
             .getString(StudentEnrollmentManager.KEY_ENROLLMENT_NUMBER, null)
         if (!enrollment.isNullOrBlank()) StudentEnrollmentManager(context).pushMdmConfigToApps(enrollment)
     }
-
-    private fun readPackageName(context: Context, apkFile: File): String? =
-        @Suppress("DEPRECATION")
-        context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)?.packageName
 
     private fun isSignatureMismatch(message: String?): Boolean {
         val raw = message ?: return false

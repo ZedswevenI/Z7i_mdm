@@ -64,7 +64,7 @@ class DeviceLocationManager(private val context: Context) {
                     listeners.forEach { (provider, l) ->
                         try { locationManager.removeUpdates(l) } catch (_: Exception) {}
                     }
-                    Log.i(TAG, "Got location from ${location.provider}: ${location.latitude}, ${location.longitude}")
+                    Log.i(TAG, "Got location from ${location.provider}")
                     callback(location)
                 }
             }

@@ -4,6 +4,7 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.util.Log
 import com.suguna.mdm.admin.MdmDeviceAdminReceiver
 
@@ -49,7 +50,7 @@ class NetworkManager(private val context: Context) {
      * Actual connectivity status must be verified by polling getCurrentSsid().
      */
     @Suppress("DEPRECATION")
-    fun connectWifi(ssid: String, password: String?): Boolean {
+    fun connectWifi(ssid: String, password: String?, wpa3Only: Boolean = false): Boolean {
         return try {
             if (!wifiManager.isWifiEnabled) {
                 wifiManager.isWifiEnabled = true
@@ -64,6 +65,9 @@ class NetworkManager(private val context: Context) {
             val config = android.net.wifi.WifiConfiguration().apply {
                 this.SSID = "\"$ssid\""
                 if (!password.isNullOrEmpty()) {
+                    if (wpa3Only && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        setSecurityParams(android.net.wifi.WifiConfiguration.SECURITY_TYPE_SAE)
+                    }
                     preSharedKey = "\"$password\""
                 } else {
                     allowedKeyManagement.set(android.net.wifi.WifiConfiguration.KeyMgmt.NONE)

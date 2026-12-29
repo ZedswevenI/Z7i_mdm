@@ -19,6 +19,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import com.suguna.mdm.BuildConfig
 import com.suguna.mdm.R
 import com.suguna.mdm.handler.CommandHandler
 import com.suguna.mdm.manager.StudentEnrollmentManager
@@ -99,8 +100,8 @@ class MdmWebSocketService : Service() {
     }
 
     companion object {
-        const val DEFAULT_SERVER_URL = "https://mdmapi.z7i.in"
-//        const val DEFAULT_SERVER_URL = "http://192.168.0.107:3000"
+        // Debug builds use the development server, release builds use production
+        const val DEFAULT_SERVER_URL = BuildConfig.SERVER_URL
         const val CHANNEL_ID = "mdm_service_channel"
         const val NOTIFICATION_ID = 1001
         const val RECONNECT_DELAY_MIN = 5_000L
@@ -225,7 +226,7 @@ class MdmWebSocketService : Service() {
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                Log.d(TAG, "Message received: $text")
+                // The text can hold Wi-Fi passwords and student details, so it is never logged
                 handleMessage(text, webSocket)
             }
 
@@ -275,6 +276,7 @@ class MdmWebSocketService : Service() {
                 CommandType.valueOf(typeStr)
             } catch (e: IllegalArgumentException) {
                 Log.e(TAG, "Unknown command type: $typeStr")
+                sendResult(webSocket, CommandResult(commandId, deviceInfoManager.getDeviceId(), com.suguna.mdm.model.ResultStatus.FAILURE, "Not supported by this app version"))
                 return
             }
 
@@ -380,7 +382,7 @@ class MdmWebSocketService : Service() {
                     put("mdmVersion", deviceInfoManager.getMdmVersion())
                 }
                 ws.send(json.toString())
-                Log.i(TAG, "Periodic location pushed: ${location.latitude}, ${location.longitude}")
+                Log.i(TAG, "Periodic location pushed")
             } else {
                 Log.w(TAG, "Periodic location push skipped — location unavailable")
             }
@@ -401,7 +403,7 @@ class MdmWebSocketService : Service() {
                     put("provider", location.provider ?: "unknown")
                 }
                 webSocket.send(json.toString())
-                Log.i(TAG, "Location sent for command $commandId: ${location.latitude}, ${location.longitude}")
+                Log.i(TAG, "Location sent for command $commandId")
             } else {
                 sendResult(webSocket, CommandResult(commandId, deviceInfoManager.getDeviceId(), com.suguna.mdm.model.ResultStatus.FAILURE, "Location unavailable — check GPS/permission"))
             }

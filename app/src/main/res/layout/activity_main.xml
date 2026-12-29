@@ -306,48 +306,6 @@
             </LinearLayout>
         </androidx.cardview.widget.CardView>
 
-        <!-- Remove MDM Card (shown only when Device Owner is active) -->
-        <androidx.cardview.widget.CardView
-            android:id="@+id/cardRemoveMdm"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            app:cardCornerRadius="8dp"
-            app:cardElevation="2dp"
-            android:layout_marginBottom="16dp"
-            android:visibility="gone">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Remove MDM"
-                    android:textSize="16sp"
-                    android:textStyle="bold"
-                    android:textColor="#D32F2F"
-                    android:layout_marginBottom="8dp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Removes Device Owner and all MDM restrictions. The app can then be uninstalled normally."
-                    android:textColor="@color/text_secondary"
-                    android:layout_marginBottom="12dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnRemoveMdm"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Remove MDM"
-                    android:backgroundTint="#D32F2F" />
-
-            </LinearLayout>
-        </androidx.cardview.widget.CardView>
-
         <!-- Info note -->
         <TextView
             android:layout_width="match_parent"

@@ -29,11 +29,33 @@ class UiRestrictionManager(private val context: Context) {
         }
     }
 
+    /** Restrictions every managed tablet has from the moment it is set up. Each one is tried on its own. */
+    fun applyBaseline() {
+        if (!dpm.isDeviceOwnerApp(context.packageName)) return
+        listOf(
+            UserManager.DISALLOW_DEBUGGING_FEATURES,
+            UserManager.DISALLOW_FACTORY_RESET,
+            UserManager.DISALLOW_SAFE_BOOT,
+            UserManager.DISALLOW_ADD_USER,
+            UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES
+        ).forEach { restriction ->
+            try {
+                dpm.addUserRestriction(adminComponent, restriction)
+            } catch (e: Exception) {
+                Log.e(TAG, "Baseline restriction $restriction failed: ${e.message}")
+            }
+        }
+    }
+
     fun setUsbDebuggingBlocked(blocked: Boolean): Boolean {
         if (!dpm.isDeviceOwnerApp(context.packageName)) return false
         return try {
             // Blocks USB debugging (ADB) — students cannot connect via USB to tamper
-//            dpm.setGlobalSetting(adminComponent, "adb_enabled", if (blocked) "0" else "1")
+            if (blocked) {
+                dpm.addUserRestriction(adminComponent, UserManager.DISALLOW_DEBUGGING_FEATURES)
+            } else {
+                dpm.clearUserRestriction(adminComponent, UserManager.DISALLOW_DEBUGGING_FEATURES)
+            }
             Log.i(TAG, "USB debugging ${if (blocked) "blocked" else "allowed"}")
             true
         } catch (e: Exception) {

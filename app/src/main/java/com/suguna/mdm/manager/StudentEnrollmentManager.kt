@@ -55,7 +55,7 @@ class StudentEnrollmentManager(private val context: Context) {
 
             override fun onResponse(call: Call, response: Response) {
                 val responseBody = response.body?.string() ?: ""
-                Log.d(TAG, "register-device response: $responseBody")
+                Log.d(TAG, "register-device response: HTTP ${response.code}")
 
                 if (!response.isSuccessful) {
                     val message = try {

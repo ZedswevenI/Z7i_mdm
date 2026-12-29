@@ -2,11 +2,9 @@ package com.suguna.mdm.receiver
 
 import android.app.admin.DevicePolicyManager
 import android.content.BroadcastReceiver
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import com.suguna.mdm.admin.MdmDeviceAdminReceiver
 import com.suguna.mdm.manager.LauncherManager
 import com.suguna.mdm.service.MdmWebSocketService
 import com.suguna.mdm.receiver.WatchdogReceiver
@@ -79,13 +77,6 @@ class BootReceiver : BroadcastReceiver() {
     private fun reapplyLauncherIfNeeded(context: Context) {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
         if (!dpm.isDeviceOwnerApp(context.packageName)) return
-
-        // Clear any leftover LockTask packages from before reboot
-        try {
-            val adminComponent = ComponentName(context, MdmDeviceAdminReceiver::class.java)
-            dpm.setLockTaskPackages(adminComponent, emptyArray())
-            Log.i(TAG, "LockTask cleared on boot")
-        } catch (_: Exception) {}
 
         val prefs = context.getSharedPreferences("mdm_launcher_prefs", Context.MODE_PRIVATE)
         if (prefs.getBoolean("mdm_launcher_enabled", false)) {

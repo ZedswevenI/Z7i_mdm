@@ -169,6 +169,8 @@ class WifiConnectActivity : AppCompatActivity() {
                 ssid       = r.SSID,
                 level      = WifiManager.calculateSignalLevel(r.level, 4),
                 secured    = isSecured(r),
+                wpa3Only   = r.capabilities.contains("SAE") && !r.capabilities.contains("PSK"),
+                enterprise = r.capabilities.contains("EAP"),
                 connected  = r.SSID == currentSsid
             )
         })
@@ -183,6 +185,10 @@ class WifiConnectActivity : AppCompatActivity() {
     private fun onNetworkTapped(network: WifiNetwork) {
         if (network.connected) {
             showStatus("Already connected to ${network.ssid}", "#4CAF50")
+            return
+        }
+        if (network.enterprise) {
+            showStatus("${network.ssid} needs a username — not supported yet", "#FFC107")
             return
         }
         if (network.secured) {
@@ -252,7 +258,7 @@ class WifiConnectActivity : AppCompatActivity() {
 
     private fun onConnectClicked() {
         val ssid = selectedSsid ?: return
-        val password = etPassword.text.toString().trim()
+        val password = etPassword.text.toString() // spaces can be part of a Wi-Fi password
         if (password.isEmpty()) {
             etPassword.error = "Enter password"
             return
@@ -265,7 +271,7 @@ class WifiConnectActivity : AppCompatActivity() {
 
     private fun initiateConnect(ssid: String, password: String?) {
         showStatus("Connecting to $ssid…", "#FFC107")
-        val ok = networkManager.connectWifi(ssid, password)
+        val ok = networkManager.connectWifi(ssid, password, networks.any { it.ssid == ssid && it.wpa3Only })
         if (!ok) {
             showStatus("Could not initiate connection — ensure Device Owner", "#F44336")
             return
@@ -308,7 +314,7 @@ class WifiConnectActivity : AppCompatActivity() {
 
     private fun isSecured(r: ScanResult) =
         r.capabilities.contains("WEP") || r.capabilities.contains("WPA") ||
-                r.capabilities.contains("PSK") || r.capabilities.contains("EAP")
+                r.capabilities.contains("PSK") || r.capabilities.contains("SAE") || r.capabilities.contains("EAP")
 
     private fun showKeyboard() {
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
@@ -326,6 +332,8 @@ class WifiConnectActivity : AppCompatActivity() {
         val ssid: String,
         val level: Int,
         val secured: Boolean,
+        val wpa3Only: Boolean,
+        val enterprise: Boolean,
         val connected: Boolean
     )
 

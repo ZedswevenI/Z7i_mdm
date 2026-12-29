@@ -115,7 +115,7 @@ class CommandHandler(private val context: Context) {
                 @Suppress("UNCHECKED_CAST")
                 val config = command.payload["config"] as? Map<String, Any> ?: emptyMap()
                 val count = appManager.setAppConfig(packages, config)
-                true to "Applied config to $count apps"
+                (count >= 0) to if (count >= 0) "Applied config to $count apps" else "Not device owner"
             }
             CLEAR_APP_DATA -> {
                 val pkg = command.payload["packageName"] as? String ?: ""
@@ -203,7 +203,8 @@ class CommandHandler(private val context: Context) {
                 true to "Cleared $deleted downloaded file(s) from cache"
             }
 
-            GET_LOCATION -> TODO()
+            GET_LOCATION ->
+                false to "Handled asynchronously"
         }
 
         return CommandResult(
@@ -248,7 +249,12 @@ class CommandHandler(private val context: Context) {
 
     private fun factoryReset(): Boolean {
         return try {
-            dpm.wipeData(0)
+            // From Android 14 on, wipeData() refuses to erase the whole tablet
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                dpm.wipeDevice(0)
+            } else {
+                dpm.wipeData(0)
+            }
             true
         } catch (e: Exception) {
             Log.e(TAG, "Failed to factory reset: ${e.message}")
