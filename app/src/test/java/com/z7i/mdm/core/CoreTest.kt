@@ -104,6 +104,7 @@ class CoreTest {
         assertNull("not switched on", AppRefresh.due(null, false, facts(last = 150, doneSha = "old")))
         assertNull("same version", AppRefresh.due(null, true, facts(last = 150, doneSha = "new")))
         assertNull("first installation", AppRefresh.due(null, true, facts()))
+        assertEquals("another student", AppRefresh.Reason.NEW_STUDENT, AppRefresh.due(null, false, facts(doneAt = 900).copy(otherStudentBefore = true)))
         val p = policy(listOf(exam()))
         assertTrue(AppRefresh.allowed(mode(p, t0 - hour), p, t0 - hour))
         for (at in listOf(t0 - 20 * 60_000, t0 + 1, t0 + hour)) assertFalse("exam near $at", AppRefresh.allowed(mode(p, at), p, at))

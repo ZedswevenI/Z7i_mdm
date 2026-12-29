@@ -89,6 +89,16 @@ class EnforcerTest {
         }
     }
 
+    @Test fun `an app is not told again about settings it already has`() {
+        apply(Mode.CLASSROOM)
+        val first = dpm.getApplicationRestrictions(admin, "app.learn")
+        assertEquals("E1", first.getString("enrollmentNumber"))
+        apply(Mode.CLASSROOM)
+        assertSame(first, dpm.getApplicationRestrictions(admin, "app.learn"))
+        apply(Mode.CLASSROOM, policy().copy(student = Student("Ravi", "E2")))
+        assertEquals("E2", dpm.getApplicationRestrictions(admin, "app.learn").getString("enrollmentNumber"))
+    }
+
     @Test fun `applying the same rules again changes nothing`() {
         apply(Mode.CLASSROOM)
         val before = blocked() to dpm.getLockTaskPackages(admin).toSet()

@@ -119,19 +119,25 @@ class Mdm private constructor(private val context: Context) {
     private fun refreshApps() {
         val p = store.policy ?: return
         val decision = state.value.decision
-        if (!homeVisible || !enforcer.isDeviceOwner || !AppRefresh.allowed(decision, p, clock.now())) return
+        val student = p.student?.enrollmentNumber
+        val before = store.applied("apps_student")
+        val handedOver = student != null && before != null && before != student
+        if (!enforcer.isDeviceOwner || decision.mode == Mode.EXAM) return
+        // A new student never waits: until then the apps are signed in as the previous one
+        if (!handedOver && (!homeVisible || !AppRefresh.allowed(decision, p, clock.now()))) return
+        var complete = true
         for (name in p.classroom.packages + p.classroom.schedule?.afterHoursPackages.orEmpty() - context.packageName) {
             val info = try { context.packageManager.getPackageInfo(name, 0) } catch (_: android.content.pm.PackageManager.NameNotFoundException) { continue }
             val clearOnUpdate = p.releases.any { it.packageName == name && it.clearOnUpdate }
             val done = store.applied("refresh_$name")?.split('|')
             val sha = if (clearOnUpdate) installer.installedSha(name) else null
-            val facts = AppRefresh.Facts(info.firstInstallTime, info.lastUpdateTime, sha, done?.get(0)?.toLongOrNull() ?: 0, done?.get(1)?.ifEmpty { null })
+            val facts = AppRefresh.Facts(info.firstInstallTime, info.lastUpdateTime, sha, done?.get(0)?.toLongOrNull() ?: 0, done?.get(1)?.ifEmpty { null }, handedOver)
             val reason = AppRefresh.due(p.refreshes[name], clearOnUpdate, facts)
             if (reason != null) {
                 val finished = java.util.concurrent.CountDownLatch(1)
                 var ok = false
                 enforcer.clearData(name) { ok = it; finished.countDown() }
-                if (!finished.await(20, java.util.concurrent.TimeUnit.SECONDS) || !ok) continue
+                if (!finished.await(20, java.util.concurrent.TimeUnit.SECONDS) || !ok) { complete = false; continue }
                 event("APP_DATA_CLEARED", "packageName" to name, "reason" to reason.name)
                 // Staff see it at once
                 sync()
@@ -139,6 +145,7 @@ class Mdm private constructor(private val context: Context) {
             // Also without a refresh: the version now installed is the one later updates are compared with
             if (reason != null || sha != null && facts.doneSha != sha) store.setApplied("refresh_$name", "${maxOf(facts.doneAt, if (reason == null) 0 else p.refreshes[name] ?: 0)}|${sha ?: facts.doneSha.orEmpty()}")
         }
+        if (student != null && complete) store.setApplied("apps_student", student)
     }
 
     fun chargeReminder(): ChargeReminder? {

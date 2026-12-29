@@ -69,6 +69,9 @@ class AppControl(private val context: Context, private val dpm: DevicePolicyMana
     /** Blocks an app that was installed or enabled after the rules were applied. */
     fun isUnexpected(packageName: String): Boolean = packageName in openable() && packageName !in store.blockedApps && packageName !in protected()
 
+    @Suppress("DEPRECATION")
+    private fun same(a: Bundle, b: Bundle) = a.keySet() == b.keySet() && a.keySet().all { a.get(it) == b.get(it) }
+
     fun applyConfig(rules: Rules, policy: Policy?, examId: String?, examEndsAt: Long?) {
         val config = Bundle().apply {
             policy?.student?.let {
@@ -79,7 +82,8 @@ class AppControl(private val context: Context, private val dpm: DevicePolicyMana
             examId?.let { putString("exam_id", it) }
             examEndsAt?.let { putLong("exam_ends_at", it) }
         }
-        rules.allowed.filter(::isPresent).forEach { dpm.setApplicationRestrictions(admin, it, config) }
+        // Only when something changed: Android tells the app every time, and some apps restart or crash on it
+        rules.allowed.filter(::isPresent).filterNot { same(dpm.getApplicationRestrictions(admin, it), config) }.forEach { dpm.setApplicationRestrictions(admin, it, config) }
     }
 
     /** Every app that opens web addresses in general. An app that only opens its own website is not a browser. */
