@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MDM</string>
-    <string name="launcher_label">MDM Home</string>
-    <string name="device_admin_label">MDM</string>
+    <string name="app_name">Z7i MDM</string>
+    <string name="launcher_label">Z7i MDM Home</string>
+    <string name="device_admin_label">Z7i MDM</string>
     <string name="device_admin_description">Lets your school manage this tablet.</string>
     <string name="notification_channel_name">Tablet management</string>
     <string name="notification_title">Managed by your school</string>
-    <string name="notification_text">MDM is keeping this tablet up to date</string>
-    <string name="accessibility_service_label">MDM support view</string>
+    <string name="notification_text">Z7i MDM is keeping this tablet up to date</string>
+    <string name="accessibility_service_label">Z7i MDM support view</string>
     <string name="accessibility_service_description">Shows reading mode over every app, and lets school staff take a screenshot when helping with this tablet. No screenshots during exams.</string>
     <string name="support_short">This is not available on your school tablet. Ask your teacher if you need it.</string>
     <string name="support_long">This tablet belongs to your school. The school decides which apps and settings are available.</string>
@@ -23,7 +23,7 @@
     <string name="battery">%1$d%%</string>
     <string name="battery_spoken">Battery %1$d percent</string>
     <string name="installing">%1$s is being installed</string>
-    <string name="install_failed">%1$s could not be installed. MDM will try again.</string>
+    <string name="install_failed">%1$s could not be installed. Z7i MDM will try again.</string>
 
     <string name="empty_title">No apps yet</string>
     <string name="empty_body">Your apps appear here once your school has chosen them.</string>
@@ -76,14 +76,14 @@
     <string name="tablet_never">Not yet</string>
     <string name="tablet_student">Assigned to</string>
     <string name="tablet_nobody">Nobody</string>
-    <string name="tablet_version">MDM version</string>
+    <string name="tablet_version">Z7i MDM version</string>
     <string name="tablet_id">Tablet ID</string>
     <string name="brightness">Brightness</string>
     <string name="protection">Protection</string>
     <string name="protection_ok">All %1$d settings are active</string>
     <string name="protection_failed">Not active</string>
     <string name="protection_unsupported">Not supported by this tablet</string>
-    <string name="privacy_note">Your school can see whether these settings are active, the battery level and when the tablet was last online. MDM does not send the websites you visit, your messages or the names of Wi-Fi networks. Staff can ask for the location of a lost tablet, and for a picture of the screen when helping you, but never during an exam.</string>
+    <string name="privacy_note">Your school can see whether these settings are active, the battery level and when the tablet was last online. Z7i MDM does not send the websites you visit, your messages or the names of Wi-Fi networks. Staff can ask for the location of a lost tablet, and for a picture of the screen when helping you, but never during an exam.</string>
     <string name="staff_access">Staff access</string>
     <string name="staff_code">8-digit staff code</string>
     <string name="staff_code_wrong">That code is not right.</string>
@@ -94,7 +94,7 @@
     <string name="enroll_body">Enter the enrolment code from your school’s administrator.</string>
     <string name="enroll_auto">Connecting this tablet to your school…</string>
     <string name="enroll_offline">No connection yet. Connect to Wi-Fi to continue.</string>
-    <string name="enroll_not_owner">MDM cannot protect this tablet yet, because it was not set up as Device Owner. See the setup guide.</string>
+    <string name="enroll_not_owner">Z7i MDM cannot protect this tablet yet, because it was not set up as Device Owner. See the setup guide.</string>
     <string name="enroll_code">Enrolment code</string>
     <string name="enroll_button">Continue</string>
     <string name="enroll_short">The code has 12 letters and digits.</string>
@@ -115,7 +115,7 @@
     <string name="wifi_ok">You are online with %1$s.</string>
     <string name="wifi_failed">Could not connect to %1$s. Check the password and try again.</string>
     <string name="wifi_company_unsupported">This network needs a certificate from your school. Ask staff to add it.</string>
-    <string name="wifi_trust">MDM will trust this network’s sign-in server the first time you connect. Only continue if you know this network.</string>
+    <string name="wifi_trust">Z7i MDM will trust this network’s sign-in server the first time you connect. Only continue if you know this network.</string>
     <string name="wifi_other">Other network</string>
     <string name="wifi_name">Network name</string>
     <string name="wifi_user">Username</string>
@@ -136,7 +136,7 @@
     <string name="control_statusbar">Notification panel</string>
     <string name="control_keyguard">Lock screen</string>
     <string name="control_keyboards">Keyboards</string>
-    <string name="control_self">MDM app</string>
+    <string name="control_self">Z7i MDM app</string>
     <string name="control_messages">Help messages</string>
     <string name="control_usb">USB data</string>
     <string name="control_config">App settings</string>
@@ -158,19 +158,15 @@
     <string name="institute_word" translatable="false">INSTITUTE</string>
     <string name="display_title">Display</string>
     <string name="theme_title">Appearance</string>
-    <string name="theme_note">For MDM. Other apps use their own setting.</string>
+    <string name="theme_note">For Z7i MDM. Other apps use their own setting.</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_tablet">Auto</string>
     <string name="reading_title">Reading mode</string>
     <string name="reading_help">Warmer colours with less blue light, for long reading.</string>
     <string name="reading_warmth">Warmth</string>
-    <string name="reading_note">Works only on MDM’s own screens for now. Staff can switch on the MDM service in accessibility settings to use it in every app.</string>
+    <string name="reading_note">Works only on Z7i MDM’s own screens for now. Staff can switch on the Z7i MDM service in accessibility settings to use it in every app.</string>
     <string name="wifi_spoken">Wi-Fi. %1$s</string>
-    <string name="charge_tonight">Charge your tablet tonight</string>
-    <string name="charge_tonight_body">%1$s is tomorrow at %2$s. Battery: %3$d%%</string>
-    <string name="charge_now">Connect the charger now</string>
-    <string name="charge_now_body">%1$s starts at %2$s. Battery: %3$d%%</string>
     <string name="pin_enter">Enter your PIN</string>
     <string name="pin_choose">Choose a PIN with 4 to 6 digits. Only you should know it.</string>
     <string name="pin_repeat">Enter the same PIN again</string>
@@ -184,4 +180,6 @@
     <string name="pin_forgot">Forgot PIN?</string>
     <string name="pin_reset_title">Reset the student’s PIN</string>
     <string name="portal_blocked">This Wi-Fi needs a sign-in page, which is not available now. Choose another network or ask your teacher.</string>
+    <string name="charge">Connect the charger</string>
+    <string name="control_frp">Protection after a hardware reset</string>
 </resources>

@@ -34,11 +34,11 @@ val stagingPublicKey = setting("mdm.stagingPublicKey", "")
 val productionPublicKey = setting("mdm.productionPublicKey", "")
 
 android {
-    namespace = "com.suguna.mdm"
+    namespace = "com.z7i.mdm"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.suguna.mdm"
+        applicationId = "com.z7i.mdm"
         minSdk = 26
         targetSdk = 34
         versionCode = 20

@@ -170,7 +170,7 @@
         <!-- Lets the exam app ask whether exam rules are active. Every call checks who is asking -->
         <provider
             android:name=".exam.ExamProvider"
-            android:authorities="com.suguna.mdm.exam"
+            android:authorities="com.z7i.mdm.exam"
             android:exported="true" />
 
         <!-- Accessibility Service for Silent Screen Capture -->

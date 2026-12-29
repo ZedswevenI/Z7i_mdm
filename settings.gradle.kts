@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "SugunaMDM"
+rootProject.name = "Z7iMDM"
 include(":app")
