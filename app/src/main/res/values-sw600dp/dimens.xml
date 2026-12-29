@@ -4,4 +4,7 @@
     <dimen name="icon_app">72dp</dimen>
     <dimen name="column">136dp</dimen>
     <dimen name="reading_width">560dp</dimen>
+    <dimen name="mark_large">232dp</dimen>
+    <dimen name="mark_small">39dp</dimen>
+    <dimen name="mark_gap">-28dp</dimen>
 </resources>

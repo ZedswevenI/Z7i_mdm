@@ -8,14 +8,13 @@
     <string name="notification_title">Managed by your school</string>
     <string name="notification_text">MDM is keeping this tablet up to date</string>
     <string name="accessibility_service_label">MDM support view</string>
-    <string name="accessibility_service_description">Lets school staff take a screenshot when helping with this tablet. Not available during exams.</string>
+    <string name="accessibility_service_description">Shows reading mode over every app, and lets school staff take a screenshot when helping with this tablet. No screenshots during exams.</string>
     <string name="support_short">This is not available on your school tablet. Ask your teacher if you need it.</string>
     <string name="support_long">This tablet belongs to your school. The school decides which apps and settings are available.</string>
     <string name="back">Back</string>
     <string name="refresh">Refresh</string>
     <string name="cancel">Cancel</string>
     <string name="continue_">Continue</string>
-    <string name="done">Done</string>
 
     <string name="online">Connected</string>
     <string name="offline">Offline</string>
@@ -155,4 +154,17 @@
     <string name="control_assist">Assistants reading the screen</string>
     <string name="control_printing">Printing</string>
     <string name="control_other">Setting: %1$s</string>
+    <string name="institute_short" translatable="false">Z7i</string>
+    <string name="institute_word" translatable="false">INSTITUTE</string>
+    <string name="display_title">Display</string>
+    <string name="theme_title">Appearance</string>
+    <string name="theme_note">For MDM. Other apps use their own setting.</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_tablet">Auto</string>
+    <string name="reading_title">Reading mode</string>
+    <string name="reading_help">Warmer colours with less blue light, for long reading.</string>
+    <string name="reading_warmth">Warmth</string>
+    <string name="reading_note">Works only on MDM’s own screens for now. Staff can switch on the MDM service in accessibility settings to use it in every app.</string>
+    <string name="wifi_spoken">Wi-Fi. %1$s</string>
 </resources>

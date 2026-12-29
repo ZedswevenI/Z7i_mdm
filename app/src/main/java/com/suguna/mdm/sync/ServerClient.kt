@@ -87,8 +87,10 @@ class ServerClient(private val context: Context) {
         }
     }
 
+    /** A Device Owner may read it with READ_PHONE_STATE alone, which lint does not know. */
+    @android.annotation.SuppressLint("MissingPermission")
     private fun serial(): String = try {
-        if (Build.VERSION.SDK_INT >= 26) Build.getSerial() else ""
+        Build.getSerial()
     } catch (_: SecurityException) {
         ""
     }

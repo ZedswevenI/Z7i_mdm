@@ -1,13 +1,11 @@
 package com.suguna.mdm.ui
 
 import android.os.Bundle
-import android.provider.Settings
 import android.text.format.DateUtils
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.google.android.material.slider.Slider
 import com.suguna.mdm.BuildConfig
 import com.suguna.mdm.R
 import com.suguna.mdm.core.ControlResult.Status
@@ -17,7 +15,7 @@ import com.suguna.mdm.sync.Mdm
 import com.suguna.mdm.sync.UiState
 import kotlinx.coroutines.launch
 
-/** Facts about the tablet, brightness, and the way in for staff. */
+/** Facts about the tablet and the way in for staff. */
 class TabletActivity : AppCompatActivity() {
     private lateinit var views: ActivityTabletBinding
     private lateinit var mdm: Mdm
@@ -30,15 +28,6 @@ class TabletActivity : AppCompatActivity() {
         findViewById<android.widget.TextView>(R.id.barTitle).setText(R.string.tablet_title)
         findViewById<android.view.View>(R.id.back).setOnClickListener { finish() }
         findViewById<android.view.View>(R.id.action).setOnClickListener { mdm.sync() }
-        views.brightness.value = (Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) * 100f / 255).coerceIn(5f, 100f)
-        views.brightness.addOnChangeListener { _, value, byUser ->
-            // Shown at once in this window, stored when the finger is lifted
-            if (byUser) window.attributes = window.attributes.apply { screenBrightness = value / 100 }
-        }
-        views.brightness.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
-            override fun onStartTrackingTouch(slider: Slider) = Unit
-            override fun onStopTrackingTouch(slider: Slider) = mdm.enforcer.setBrightness(slider.value.toInt())
-        })
         views.staff.setOnClickListener { askStaffCode("maintenance", R.string.staff_access) { finish() } }
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { mdm.state.collect(::show) } }
     }

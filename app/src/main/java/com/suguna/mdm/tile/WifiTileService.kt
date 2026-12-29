@@ -21,6 +21,7 @@ class WifiTileService : TileService() {
         }
     }
 
+    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated") // The old call is used on old versions only
     override fun onClick() {
         super.onClick()
         val intent = Intent(this, WifiConnectActivity::class.java).apply {

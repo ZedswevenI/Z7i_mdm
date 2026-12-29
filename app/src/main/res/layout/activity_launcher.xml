@@ -4,13 +4,20 @@
     <ImageView android:id="@+id/wallpaper" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:importantForAccessibility="no" android:visibility="gone" />
     <View android:id="@+id/wallpaperScrim" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/scrim" android:visibility="gone" />
 
+    <!-- The institute's name, part of the background -->
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|end" android:layout_marginEnd="@dimen/gutter" android:layout_marginBottom="@dimen/gutter" android:alpha="0.09" android:gravity="center_horizontal" android:orientation="vertical" android:importantForAccessibility="noHideDescendants">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="sans-serif-black" android:includeFontPadding="false" android:letterSpacing="-0.04" android:text="@string/institute_short" android:textColor="@color/ink" android:textSize="@dimen/mark_large" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/mark_gap" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:letterSpacing="0.36" android:text="@string/institute_word" android:textColor="@color/ink" android:textSize="@dimen/mark_small" />
+    </LinearLayout>
+
     <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:fitsSystemWindows="true">
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingStart="@dimen/gutter" android:paddingEnd="16dp" android:paddingTop="12dp">
-            <TextView style="@style/Text.Heading" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/app_name" android:letterSpacing="0.06" />
+            <TextView android:id="@+id/student" style="@style/Text.Heading" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginEnd="12dp" android:maxLines="1" android:ellipsize="end" />
             <TextView android:id="@+id/connection" style="@style/Text.Label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:drawablePadding="8dp" android:gravity="center_vertical" android:layout_marginEnd="16dp" android:accessibilityLiveRegion="polite" />
             <TextView android:id="@+id/battery" style="@style/Text.Label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="8dp" />
             <ImageButton android:id="@+id/wifi" style="@style/Icon" android:src="@drawable/ic_wifi" android:contentDescription="@string/wifi_title" />
+            <ImageButton android:id="@+id/display" style="@style/Icon" android:src="@drawable/ic_display" android:contentDescription="@string/display_title" />
             <ImageButton android:id="@+id/tablet" style="@style/Icon" android:src="@drawable/ic_tablet" android:contentDescription="@string/tablet_title" />
         </LinearLayout>
 
@@ -36,7 +43,6 @@
                     <TextView android:id="@+id/emptyBody" style="@style/Text.Soft" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center" android:maxWidth="@dimen/reading_width" />
                 </LinearLayout>
             </FrameLayout>
-            <TextView android:id="@+id/student" style="@style/Text.Label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="@dimen/gutter" android:layout_marginBottom="16dp" />
         </LinearLayout>
 
         <!-- One task fills the screen: exam, lock, setup or maintenance -->

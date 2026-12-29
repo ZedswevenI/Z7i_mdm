@@ -31,7 +31,7 @@ import java.net.URL
 
 /** The app's own code against the real server. Started by "npm run test:android" in the backend; skipped otherwise. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], shadows = [FullPolicyManager::class])
 class EndToEndTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val dpm = app.getSystemService(DevicePolicyManager::class.java)

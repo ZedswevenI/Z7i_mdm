@@ -5,6 +5,8 @@
         <item name="colorOnPrimary">@color/on_accent</item>
         <item name="colorPrimaryContainer">@color/accent_soft</item>
         <item name="colorOnPrimaryContainer">@color/ink</item>
+        <item name="colorSecondaryContainer">@color/accent_soft</item>
+        <item name="colorOnSecondaryContainer">@color/ink</item>
         <item name="colorSurface">@color/surface</item>
         <item name="colorOnSurface">@color/ink</item>
         <item name="colorOnSurfaceVariant">@color/ink_soft</item>
@@ -33,6 +35,7 @@
 
     <style name="Button.Main" parent="Widget.Material3.Button"><item name="android:minHeight">56dp</item><item name="android:textSize">16sp</item><item name="cornerRadius">14dp</item><item name="android:paddingStart">28dp</item><item name="android:paddingEnd">28dp</item></style>
     <style name="Button.Quiet" parent="Widget.Material3.Button.TextButton"><item name="android:minHeight">48dp</item><item name="android:textSize">15sp</item><item name="cornerRadius">14dp</item></style>
+    <style name="Button.Choice" parent="Widget.Material3.Button.OutlinedButton"><item name="android:minHeight">48dp</item><item name="android:insetTop">0dp</item><item name="android:insetBottom">0dp</item><item name="android:textSize">15sp</item><item name="android:textColor">@color/ink</item><item name="cornerRadius">14dp</item></style>
     <style name="Icon"><item name="android:layout_width">48dp</item><item name="android:layout_height">48dp</item><item name="android:background">?attr/selectableItemBackgroundBorderless</item><item name="android:scaleType">center</item></style>
     <style name="Field" parent="Widget.Material3.TextInputLayout.OutlinedBox"><item name="boxCornerRadiusTopStart">14dp</item><item name="boxCornerRadiusTopEnd">14dp</item><item name="boxCornerRadiusBottomStart">14dp</item><item name="boxCornerRadiusBottomEnd">14dp</item></style>
 </resources>

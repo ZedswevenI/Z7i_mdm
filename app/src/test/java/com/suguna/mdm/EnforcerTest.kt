@@ -23,7 +23,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33, 34])
+@Config(sdk = [33, 34], shadows = [FullPolicyManager::class])
 class EnforcerTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val dpm = app.getSystemService(DevicePolicyManager::class.java)
@@ -51,9 +51,7 @@ class EnforcerTest {
     private fun apply(mode: Mode, p: Policy = policy()) = Enforcer(app).apply(Decision(mode, exam.takeIf { mode == Mode.EXAM || mode == Mode.EXAM_READY }), p)
     private fun blocked() = everything.filter { dpm.isPackageSuspended(admin, it) || dpm.isApplicationHidden(admin, it) }.toSet()
     private fun active(name: String) = app.getSystemService(UserManager::class.java).hasUserRestriction(name)
-    /** Robolectric 4.13 cannot switch the status bar or read back screen capture. Both are on the tablet test list. */
-    private val notSimulated = setOf("statusbar", "capture")
-    private fun failures(r: List<ControlResult>) = r.filter { it.status == Status.FAILED && it.key !in notSimulated }.map { "${it.key}: ${it.reason}" }
+    private fun failures(r: List<ControlResult>) = r.filter { it.status == Status.FAILED }.map { "${it.key}: ${it.reason}" }
 
     @Test fun `in class only approved apps can be opened`() {
         assertEquals(emptyList<String>(), failures(apply(Mode.CLASSROOM)))
@@ -69,14 +67,14 @@ class EnforcerTest {
         assertEquals(emptyList<String>(), failures(apply(Mode.EXAM)))
         assertEquals(everything.toSet() - setOf("app.exam", "app.calc"), blocked())
         assertEquals(setOf("app.exam", "app.calc", app.packageName), dpm.getLockTaskPackages(admin).toSet())
-        assertTrue(dpm.getCameraDisabled(admin))
+        assertTrue(dpm.getScreenCaptureDisabled(admin) && dpm.getCameraDisabled(admin))
         assertTrue(active("no_bluetooth"))
         assertEquals("E1", dpm.getApplicationRestrictions(admin, "app.exam").getString("enrollmentNumber"))
         assertEquals("e", dpm.getApplicationRestrictions(admin, "app.exam").getString("exam_id"))
 
         assertEquals(emptyList<String>(), failures(apply(Mode.CLASSROOM)))
         assertEquals(everything.toSet() - "app.learn", blocked())
-        assertFalse(dpm.getCameraDisabled(admin) || active("no_bluetooth"))
+        assertFalse(dpm.getScreenCaptureDisabled(admin) || dpm.getCameraDisabled(admin) || active("no_bluetooth"))
     }
 
     @Test fun `the browser opens approved websites only`() {

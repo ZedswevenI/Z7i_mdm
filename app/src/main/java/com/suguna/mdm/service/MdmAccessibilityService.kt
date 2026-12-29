@@ -2,9 +2,14 @@ package com.suguna.mdm.service
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.PixelFormat
 import android.os.Build
 import android.util.Log
+import android.view.View
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import com.suguna.mdm.ui.Display
 import java.util.concurrent.Executors
 
 class MdmAccessibilityService : AccessibilityService() {
@@ -16,9 +21,46 @@ class MdmAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        Display.refresh()
     }
 
-    // Only used for screenshots that staff ask for. What happens on the screen is not looked at
+    private val worker by lazy { Executors.newSingleThreadExecutor() }
+    private var tint: View? = null
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        showTint()
+    }
+
+    /** Reading mode: a see-through amber layer over every app. Touches go straight through it. */
+    fun showTint() {
+        val color = Display.tint(this)
+        val windows = getSystemService(WindowManager::class.java)
+        try {
+            if (color == Color.TRANSPARENT) {
+                tint?.let(windows::removeView)
+                tint = null
+                return
+            }
+            tint?.let { it.setBackgroundColor(color); return }
+            val layout = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT
+            )
+            if (Build.VERSION.SDK_INT >= 30) {
+                layout.fitInsetsTypes = 0
+                layout.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
+            val view = View(this).apply { setBackgroundColor(color); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+            windows.addView(view, layout)
+            tint = view
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Reading mode not shown: ${e.javaClass.simpleName}")
+        }
+    }
+
+    // Used for reading mode and for screenshots that staff ask for. What happens on the screen is not looked at
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
 
     override fun onInterrupt() {
@@ -26,10 +68,14 @@ class MdmAccessibilityService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
+        tint?.let { runCatching { getSystemService(WindowManager::class.java).removeView(it) } }
+        tint = null
         instance = null
+        Display.refresh()
         return super.onUnbind(intent)
     }
 
+    @android.annotation.SuppressLint("NewApi") // The version is checked first
     fun captureScreenshot(callback: (Bitmap?) -> Unit) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             lastError = "Device is running Android ${Build.VERSION.SDK_INT}, needs API 30+ (Android 11)"
@@ -39,10 +85,8 @@ class MdmAccessibilityService : AccessibilityService() {
         }
 
         Log.i(TAG, "Taking screenshot...")
-        val executor = Executors.newSingleThreadExecutor()
-
         try {
-            takeScreenshot(android.view.Display.DEFAULT_DISPLAY, executor, object : TakeScreenshotCallback {
+            takeScreenshot(android.view.Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
                 override fun onSuccess(screenshot: ScreenshotResult) {
                     Log.i(TAG, "takeScreenshot onSuccess called")
                     try {
@@ -88,10 +132,11 @@ class MdmAccessibilityService : AccessibilityService() {
 
                 override fun onFailure(errorCode: Int) {
                     val reason = when (errorCode) {
-                        TAKE_SCREENSHOT_INTERVAL_TIME_SHORT -> "Too fast — wait a few seconds between screenshots"
-                        TAKE_SCREENSHOT_INTERNAL_ERROR -> "Android internal error"
-                        TAKE_SCREENSHOT_NO_ACCESSIBILITY_ACCESS -> "Accessibility permission not granted"
-                        TAKE_SCREENSHOT_TIMESTAMP_SAME -> "Duplicate timestamp — try again"
+                        ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT -> "Too fast — wait a few seconds between screenshots"
+                        ERROR_TAKE_SCREENSHOT_INTERNAL_ERROR -> "Android internal error"
+                        ERROR_TAKE_SCREENSHOT_NO_ACCESSIBILITY_ACCESS -> "Accessibility permission not granted"
+                        ERROR_TAKE_SCREENSHOT_INVALID_DISPLAY -> "The screen is not available"
+                        ERROR_TAKE_SCREENSHOT_SECURE_WINDOW -> "The app on the screen does not allow screenshots"
                         else -> "Unknown error code: $errorCode"
                     }
                     lastError = "takeScreenshot failed: $reason (code=$errorCode)"
@@ -108,12 +153,6 @@ class MdmAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val TAG = "MdmAccessibility"
-
-        // Error codes from Android source
-        private const val TAKE_SCREENSHOT_INTERVAL_TIME_SHORT = 1
-        private const val TAKE_SCREENSHOT_INTERNAL_ERROR = 2
-        private const val TAKE_SCREENSHOT_NO_ACCESSIBILITY_ACCESS = 3
-        private const val TAKE_SCREENSHOT_TIMESTAMP_SAME = 4
 
         var instance: MdmAccessibilityService? = null
             private set

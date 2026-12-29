@@ -35,6 +35,7 @@ import com.suguna.mdm.exam.Readiness
 import com.suguna.mdm.sync.ExamStart
 import com.suguna.mdm.sync.Mdm
 import com.suguna.mdm.sync.UiState
+import com.suguna.mdm.ui.DisplayActivity
 import com.suguna.mdm.ui.TabletActivity
 import com.suguna.mdm.ui.WifiConnectActivity
 import com.suguna.mdm.ui.addRow
@@ -78,6 +79,7 @@ class LauncherActivity : AppCompatActivity() {
             (views.apps.layoutManager as GridLayoutManager).let { if (it.spanCount != columns) v.post { it.spanCount = columns } }
         }
         views.wifi.setOnClickListener { startActivity(Intent(this, WifiConnectActivity::class.java)) }
+        views.display.setOnClickListener { startActivity(Intent(this, DisplayActivity::class.java)) }
         views.tablet.setOnClickListener { startActivity(Intent(this, TabletActivity::class.java)) }
         views.examOpen.setOnClickListener { preparing = mdm.state.value.decision.exam?.id; show(mdm.state.value) }
 
@@ -118,7 +120,11 @@ class LauncherActivity : AppCompatActivity() {
 
     private fun show(state: UiState) {
         views.connection.text = getString(if (state.syncing) R.string.syncing else if (state.online) R.string.online else R.string.offline)
+        // On a phone the Wi-Fi symbol says the same, and the name needs the room
+        views.connection.isVisible = resources.getBoolean(R.bool.wide)
+        views.wifi.contentDescription = getString(R.string.wifi_spoken, views.connection.text)
         views.wifi.setImageResource(if (state.online) R.drawable.ic_wifi else R.drawable.ic_offline)
+        views.student.text = state.policy?.student?.name
         val exam = state.decision.exam
         if (preparing != null && preparing != exam?.id) preparing = null
         views.root.post(::matchKiosk)
@@ -153,7 +159,6 @@ class LauncherActivity : AppCompatActivity() {
             views.examTitle.text = exam.title
             views.examTime.text = getString(R.string.exam_time, time(exam.startsAt), time(exam.endsAt))
         }
-        views.student.text = state.policy?.student?.name
         showWallpaper()
         val allowed = Rules.of(state.decision, state.policy).allowed
         lifecycleScope.launch {

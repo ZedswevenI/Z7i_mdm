@@ -151,6 +151,7 @@ abstract class Screens(private val sizes: Map<String, String>) {
     @Test fun locked() { state(Mode.LOCKED, policy(locked = true)); draw("locked", LauncherActivity::class.java); done() }
     @Test fun maintenance() { state(Mode.MAINTENANCE, until = now + 900_000); draw("maintenance", LauncherActivity::class.java); done() }
     @Test fun unassigned() { state(Mode.CLASSROOM, policy(0, student = null)); draw("unassigned", LauncherActivity::class.java); done() }
+    @Test fun display() { state(Mode.CLASSROOM); com.suguna.mdm.ui.Display.setReading(app, true, 60); draw("display", com.suguna.mdm.ui.DisplayActivity::class.java); done() }
     @Test fun tablet() { state(Mode.CLASSROOM); draw("tablet", TabletActivity::class.java); done() }
     @Test fun enroll() {
         state(Mode.UNASSIGNED, null)
