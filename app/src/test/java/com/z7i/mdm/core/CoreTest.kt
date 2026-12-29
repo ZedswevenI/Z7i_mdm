@@ -49,7 +49,7 @@ class CoreTest {
         assertEquals("Asha", policy.student!!.name)
         assertEquals(listOf("com.example.exam"), policy.exams.map { it.packageName })
         assertEquals(480, policy.classroom.schedule!!.periods[0].startMinute)
-        assertTrue(RecoveryCode.matches(lines[2], "exam", lines[3], lines[4].toLong()))
+        assertNotNull(RecoveryCode.find(lines[2], "exam", lines[3], lines[4].toLong()))
     }
 
     private val hour = 3_600_000L
@@ -178,10 +178,20 @@ class CoreTest {
     @Test fun `recovery codes fit one purpose and a short time`() {
         val secret = b64.encodeToString(ByteArray(32) { it.toByte() })
         val code = RecoveryCode.code(secret, "exam", t0)
-        assertTrue(RecoveryCode.matches(secret, "exam", code.chunked(4).joinToString(" "), t0 + 14 * 60_000))
-        assertFalse(RecoveryCode.matches(secret, "maintenance", code, t0))
-        assertFalse(RecoveryCode.matches(secret, "exam", code, t0 + 31 * 60_000))
-        assertFalse(RecoveryCode.matches(secret, "exam", "", t0))
+        assertNotNull(RecoveryCode.find(secret, "exam", code.chunked(4).joinToString(" "), t0 + 14 * 60_000))
+        assertNull(RecoveryCode.find(secret, "maintenance", code, t0))
+        assertNull(RecoveryCode.find(secret, "exam", code, t0 + 31 * 60_000))
+        assertNull(RecoveryCode.find(secret, "exam", "", t0))
+    }
+
+    @Test fun `staff can get several codes in a row, and each comes after the last`() {
+        val secret = b64.encodeToString(ByteArray(32) { it.toByte() })
+        // Made by the server
+        assertEquals(listOf("16996299", "94909294", "65786027"), listOf(0, 1, 9).map { RecoveryCode.code(secret, "exam", 1798000000000, it) })
+        val places = (0..9).map { RecoveryCode.find(secret, "exam", RecoveryCode.code(secret, "exam", t0, it), t0 + 60_000)!! } +
+            RecoveryCode.find(secret, "exam", RecoveryCode.code(secret, "exam", t0 + 900_000), t0 + 900_000)!!
+        assertEquals(places.sorted().distinct(), places)
+        assertNull("no more than ten", RecoveryCode.find(secret, "exam", RecoveryCode.code(secret, "exam", t0, 10), t0))
     }
 
     @Test fun `policy text without a required part is refused`() {

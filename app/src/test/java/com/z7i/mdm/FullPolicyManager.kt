@@ -21,6 +21,14 @@ class FullPolicyManager : ShadowDevicePolicyManager() {
     @Implementation(minSdk = 31) fun setUsbDataSignalingEnabled(enabled: Boolean) { usbData = enabled }
     @Implementation(minSdk = 31) public override fun isUsbDataSignalingEnabled(): Boolean = usbData
 
+    /** Apps that are left out without a word, and how often. */
+    val overlooked = mutableMapOf<String, Int>()
+
+    @Implementation public override fun setPackagesSuspended(admin: ComponentName?, names: Array<String>, on: Boolean): Array<String> {
+        val left = names.filter { on && (overlooked[it] ?: 0) > 0 }.onEach { overlooked.merge(it, -1, Int::plus) }
+        return super.setPackagesSuspended(admin, (names.toList() - left.toSet()).toTypedArray(), on)
+    }
+
     /** How often each app was told about its settings. */
     val told = mutableMapOf<String, Int>()
 

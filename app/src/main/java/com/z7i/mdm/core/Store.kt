@@ -104,10 +104,9 @@ class Store private constructor(context: Context) {
     // For each purpose, so that nobody can block the exam code by typing nonsense under "Forgot PIN"
     fun failedCodes(purpose: String) = prefs.getInt("code_failures_$purpose", 0)
     fun setFailedCodes(purpose: String, v: Int) { prefs.edit().putInt("code_failures_$purpose", v).commit() }
-    /** A staff code works once, so a student who saw it being typed gains nothing. */
-    var usedCodes: Set<String>
-        get() = prefs.getStringSet("codes_used", emptySet())!!.toSet()
-        set(v) { prefs.edit().putStringSet("codes_used", v).commit() }
+    /** The last staff code that was used, see [RecoveryCode.find]. Only later ones work, so a student who saw it being typed gains nothing. */
+    fun lastCode(purpose: String) = prefs.getLong("code_last_$purpose", -1)
+    fun setLastCode(purpose: String, v: Long) { prefs.edit().putLong("code_last_$purpose", v).commit() }
     fun codesBlockedUntil(purpose: String) = prefs.getLong("code_block_$purpose", 0)
     fun setCodesBlockedUntil(purpose: String, v: Long) { prefs.edit().putLong("code_block_$purpose", v).commit() }
 

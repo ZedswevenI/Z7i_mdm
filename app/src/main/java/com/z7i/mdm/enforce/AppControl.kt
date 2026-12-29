@@ -22,7 +22,8 @@ class AppControl(private val context: Context, private val dpm: DevicePolicyMana
     @Suppress("DEPRECATION")
     fun apply(rules: Rules): ControlResult {
         val browsers = if (rules.mode == com.z7i.mdm.core.Mode.MAINTENANCE) emptySet() else browsers()
-        val wanted = if (rules.kiosk) (openable() + (ASSISTANTS + EXTRAS + STORES + SHORTCUTS).filter(::isPresent)) - rules.allowed - helpers(rules) - protected() + browsers else if (rules.mode == com.z7i.mdm.core.Mode.MAINTENANCE) emptySet() else STORES.filter(::isPresent).toSet() + browsers
+        fun toBlock() = if (rules.kiosk) (openable() + (ASSISTANTS + EXTRAS + STORES + SHORTCUTS).filter(::isPresent)) - rules.allowed - helpers(rules) - protected() + browsers else if (rules.mode == com.z7i.mdm.core.Mode.MAINTENANCE) emptySet() else STORES.filter(::isPresent).toSet() + browsers
+        var wanted = toBlock()
         val before = store.blockedApps
 
         // 1. Give back what is allowed now, before anything is taken away
@@ -35,8 +36,17 @@ class AppControl(private val context: Context, private val dpm: DevicePolicyMana
 
         // 3. Block the rest. Android refuses to suspend a few apps, such as the store; stores are hidden instead
         store.blockedApps = wanted + before.filter { it in wanted }
-        val refused = suspend(wanted.toList(), true)
-        val open = refused.filterNot { it in STORES && hide(it, true) }
+        var refused = suspend(wanted.toList(), true)
+        var open = refused.filterNot { it in STORES && hide(it, true) }
+        // 4. Look at every app again. One that Android left out, or that was installed just now, gets a second try
+        val missed = toBlock().filterNot { cannotOpen(it) || it in open }
+        if (missed.isNotEmpty()) {
+            wanted = wanted + missed
+            store.blockedApps = wanted
+            refused = suspend(missed, true)
+            open = open + refused.filterNot { it in STORES && hide(it, true) }
+        }
+        val stillOpen = missed.filterNot { cannotOpen(it) || it in open }
         // Suspending would leave their button on the screen
         EXTRAS.filter { it in wanted }.forEach { hide(it, true) }
 
@@ -44,6 +54,7 @@ class AppControl(private val context: Context, private val dpm: DevicePolicyMana
         if (!rules.kiosk) dpm.setLockTaskPackages(admin, emptyArray())
         return when {
             stillAllowed.isNotEmpty() -> ControlResult(KEY, FAILED, "Could not open: ${stillAllowed.joinToString()}")
+            stillOpen.isNotEmpty() -> ControlResult(KEY, FAILED, "Still open: ${stillOpen.joinToString()}")
             // These cannot start in lock task mode either: the list and its features are checked separately
             open.isNotEmpty() -> ControlResult(KEY, APPLIED, "Blocked by kiosk only: ${open.joinToString()}")
             else -> ControlResult(KEY, APPLIED)
@@ -114,6 +125,9 @@ class AppControl(private val context: Context, private val dpm: DevicePolicyMana
 
     private fun hide(packageName: String, on: Boolean): Boolean =
         if (dpm.isApplicationHidden(admin, packageName) == on) true else dpm.setApplicationHidden(admin, packageName, on)
+
+    /** Also true for an app that was removed but whose data Android kept. */
+    private fun cannotOpen(p: String) = try { isBlocked(p) } catch (_: PackageManager.NameNotFoundException) { true }
 
     private fun isBlocked(p: String) = dpm.isApplicationHidden(admin, p) || dpm.isPackageSuspended(admin, p)
 

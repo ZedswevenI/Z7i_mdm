@@ -298,14 +298,11 @@ class Mdm private constructor(private val context: Context) {
     fun useCode(purpose: String, code: String, done: (CodeResult) -> Unit) = worker.execute {
         val now = clock.now()
         val secret = store.recoverySecret
-        val digits = code.filter(Char::isDigit)
-        // Kept for longer than any code is valid
-        val used = store.usedCodes.filter { now - it.substringAfterLast('|').toLong() < USED_CODE_MS }.toSet()
-        val fresh = used.none { it.startsWith("$purpose|$digits|") }
+        val number = secret?.let { RecoveryCode.find(it, purpose, code, now) }
         val result = when {
             now < store.codesBlockedUntil(purpose) -> CodeResult.WAIT
-            secret != null && fresh && RecoveryCode.matches(secret, purpose, code, now) -> {
-                store.usedCodes = used + "$purpose|$digits|$now"
+            number != null && number > store.lastCode(purpose) -> {
+                store.setLastCode(purpose, number)
                 store.setFailedCodes(purpose, 0)
                 when (purpose) {
                     "exam" -> state.value.decision.exam?.let { finish(it.id, "staff_code") }
@@ -436,7 +433,6 @@ class Mdm private constructor(private val context: Context) {
     companion object {
         private const val TAG = "Mdm"
         private const val FRESH_MS = 24 * 3_600_000L
-        private const val USED_CODE_MS = 60 * 60_000L
         const val MAINTENANCE_MS = 15 * 60_000L
         private const val MAX_IMAGE = 5_000_000L
 

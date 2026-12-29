@@ -64,7 +64,7 @@ class EndToEndTest {
             check()?.let { return it }
             Thread.sleep(40)
         }
-        throw AssertionError("Timed out: $what; state ${Mdm.get(app).state.value.let { it.decision.mode to it.controls.filter { c -> c.status.name == "FAILED" } }}")
+        throw AssertionError("Timed out: $what; state ${Mdm.get(app).state.value.let { it.decision.mode to it.controls.filter { c -> c.status.name == "FAILED" || c.key == com.z7i.mdm.enforce.AppControl.KEY } }}; suspended, hidden: ${listOf("com.example.learn", "com.openai.chatgpt", "com.example.exam").map { Triple(it, dpm.isPackageSuspended(admin, it), dpm.isApplicationHidden(admin, it)) }}; blocked by us: ${Store.get(app).blockedApps}; policy: ${Store.get(app).policy?.version} ${Store.get(app).policy?.classroom?.packages}")
     }
 
     private fun mode(mdm: Mdm, m: Mode) = until("mode $m") { true.takeIf { mdm.state.value.decision.mode == m } }

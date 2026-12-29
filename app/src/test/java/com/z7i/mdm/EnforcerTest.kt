@@ -129,6 +129,18 @@ class EnforcerTest {
         assertEquals(before, blocked() to dpm.getLockTaskPackages(admin).toSet())
     }
 
+    @Test fun `an app that Android leaves out is blocked at the second try, or reported`() {
+        val android = org.robolectric.shadow.api.Shadow.extract<FullPolicyManager>(dpm)
+        android.overlooked["com.instagram.android"] = 1
+        assertEquals(emptyList<String>(), failures(apply(Mode.CLASSROOM)))
+        assertEquals(everything.toSet() - "app.learn", blocked())
+        apply(Mode.MAINTENANCE)
+        android.overlooked["com.instagram.android"] = 9
+        assertEquals(listOf("apps.allowlist: Still open: com.instagram.android"), failures(apply(Mode.CLASSROOM)))
+        android.overlooked.clear()
+        assertEquals("the next check repairs it", emptyList<String>(), failures(apply(Mode.CLASSROOM)))
+    }
+
     @Test fun `an app installed later is noticed and blocked`() {
         apply(Mode.CLASSROOM)
         install("com.new.game")
