@@ -57,7 +57,7 @@ class CoreTest {
     private fun exam(id: String = "e", start: Long = t0, mandatory: Boolean = true) =
         Exam(id, "Maths", "app.exam", setOf("app.calc"), start - 900_000, start, start + 2 * hour, mandatory, true, 20, true, true)
     private fun policy(exams: List<Exam> = emptyList(), locked: Boolean = false, schedule: Schedule? = null, kiosk: Boolean = true) =
-        Policy(1, null, locked, "", Classroom(kiosk, setOf("app.learn"), false, false, false, false, null, null, null, schedule), exams, emptyList())
+        Policy(1, Student("Asha", "260101"), locked, "", Classroom(kiosk, setOf("app.learn"), false, false, false, false, null, null, null, schedule), exams, emptyList())
     private fun mode(p: Policy?, now: Long, memory: ExamMemory = ExamMemory(), maintenance: Long = 0) = ModeEngine.decide(p, memory, maintenance, now)
 
     @Test fun `an exam opens, is entered, survives and ends by itself`() {
@@ -143,6 +143,11 @@ class CoreTest {
         assertEquals(Mode.MAINTENANCE, mode(policy(listOf(exam())), t0 + 1, inside, t0 + 5).mode)
         assertEquals(Mode.EXAM, mode(policy(listOf(exam())), t0 + 5, inside, t0 + 5).mode)
         assertEquals(Mode.UNASSIGNED, mode(null, t0).mode)
+        val nobody = policy().copy(student = null)
+        assertEquals("a default policy with apps opens nothing without a student", Mode.UNASSIGNED, mode(nobody, t0).mode)
+        assertEquals(emptySet<String>(), Rules.of(mode(nobody, t0), nobody).allowed)
+        assertTrue(Rules.of(mode(nobody, t0), nobody).kiosk)
+        assertEquals(Mode.LOCKED, mode(nobody.copy(locked = true), t0).mode)
     }
 
     @Test fun `class hours follow the school's time zone`() {

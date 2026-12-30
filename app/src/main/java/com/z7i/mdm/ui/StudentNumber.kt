@@ -10,13 +10,13 @@ import com.z7i.mdm.R
 import com.z7i.mdm.databinding.DialogCodeBinding
 import com.z7i.mdm.sync.Mdm
 
-/** On a tablet without a student: type the enrolment number, see the name, confirm. The server decides whether it is allowed. */
+/** On a tablet without a student: type the enrolment number (digits only), see the name, confirm. The server decides whether it is allowed. */
 fun Activity.askStudent() {
     val mdm = Mdm.get(this)
     val views = DialogCodeBinding.inflate(layoutInflater)
     views.codeField.hint = getString(R.string.student_number)
-    views.code.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-    views.code.filters = arrayOf(InputFilter.LengthFilter(60))
+    views.code.inputType = InputType.TYPE_CLASS_NUMBER
+    views.code.filters = arrayOf(InputFilter.LengthFilter(20), InputFilter { typed, from, to, _, _, _ -> typed.subSequence(from, to).filter(Char::isDigit) })
     val dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.student_enter).setView(views.root)
         .setPositiveButton(R.string.continue_, null).setNegativeButton(R.string.cancel, null).create()
     dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)

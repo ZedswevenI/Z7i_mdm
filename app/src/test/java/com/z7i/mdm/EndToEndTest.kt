@@ -101,10 +101,10 @@ class EndToEndTest {
             mdm.student(number, confirm) { s, p -> answer = s to p }
             return until("answer about $number") { answer }
         }
-        ask("E999", false).let { assertTrue(it.first == null && it.second!!.contains("not found")) }
-        assertEquals("Asha" to "E1", ask(" e1 ", false).first)
+        ask("999999", false).let { assertTrue(it.first == null && it.second!!.contains("not found")) }
+        assertEquals("Asha" to "260101", ask(" 260101 ", false).first)
         assertNull("looking is not taking", mdm.state.value.policy?.student)
-        assertEquals("Asha" to "E1", ask("E1", true).first)
+        assertEquals("Asha" to "260101", ask("260101", true).first)
         until("class policy") { mdm.state.value.policy?.student?.name?.takeIf { it == "Asha" } }
         until("rules applied") { true.takeIf { open("com.example.learn") && !open("com.openai.chatgpt") && !open("com.example.exam") } }
         until("server knows") { true.takeIf { staff("state", "deviceId" to id).let { it.optString("mode") == "CLASSROOM" && it.optString("policy") == "APPLIED" } } }

@@ -36,6 +36,8 @@ object ModeEngine {
         val next = times.filter { it > now }.minOrNull()
 
         if (policy.locked) return Decision(Mode.LOCKED, nextChangeAt = next)
+        // The school's default policy may bring apps. They stay closed until somebody is responsible for the tablet
+        if (policy.student == null) return Decision(Mode.UNASSIGNED)
         open.firstOrNull { it.id == memory.enteredId }?.let { return Decision(Mode.EXAM, it, next) }
 
         val current = open.firstOrNull { it.opensAt <= now }
