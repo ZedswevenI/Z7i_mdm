@@ -31,6 +31,7 @@ val devServerUrl = setting("mdm.devServerUrl", "http://10.0.2.2:3000")
 val devPublicKey = setting("mdm.devPublicKey", "")
 val stagingServerUrl = setting("mdm.stagingServerUrl", "https://staging.invalid")
 val stagingPublicKey = setting("mdm.stagingPublicKey", "")
+val productionServerUrl = setting("mdm.productionServerUrl", "https://mdmapi.z7i.in")
 val productionPublicKey = setting("mdm.productionPublicKey", "")
 
 android {
@@ -68,7 +69,7 @@ android {
             buildConfigField("String", "POLICY_PUBLIC_KEY", "\"$devPublicKey\"")
         }
         release {
-            buildConfigField("String", "SERVER_URL", "\"https://mdmapi.z7i.in\"")
+            buildConfigField("String", "SERVER_URL", "\"$productionServerUrl\"")
             buildConfigField("String", "POLICY_PUBLIC_KEY", "\"$productionPublicKey\"")
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")
