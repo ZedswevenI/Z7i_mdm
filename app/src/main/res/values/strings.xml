@@ -97,13 +97,13 @@
     <string name="staff_code_wait">Too many attempts. Try again later.</string>
 
     <string name="enroll_title">Set up this tablet</string>
-    <string name="enroll_body">Enter the enrolment code from your school’s administrator.</string>
+    <string name="enroll_body">For staff: type the setup code from the dashboard (Enroll).</string>
     <string name="enroll_auto">Connecting this tablet to your school…</string>
     <string name="enroll_offline">No connection yet. Connect to Wi-Fi to continue.</string>
     <string name="enroll_not_owner">Z7i MDM cannot protect this tablet yet, because it was not set up as Device Owner. See the setup guide.</string>
-    <string name="enroll_code">Enrolment code</string>
+    <string name="enroll_code">Setup code</string>
     <string name="enroll_button">Continue</string>
-    <string name="enroll_short">The code has 12 letters and digits.</string>
+    <string name="enroll_short">This is not a setup code. It has 12 letters and digits. The student’s enrolment number comes on the next screen.</string>
 
     <string name="wifi_title">Wi-Fi</string>
     <string name="wifi_open">Connect to Wi-Fi</string>

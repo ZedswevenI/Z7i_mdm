@@ -105,6 +105,27 @@
             </intent-filter>
         </activity>
 
+        <!-- Until Android has opened the storage after switching on. Enabled together with the kiosk -->
+        <activity
+            android:name=".ui.BootScreen"
+            android:theme="@style/Theme.Mdm.Boot"
+            android:directBootAware="true"
+            android:process=":boot"
+            android:enabled="false"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.z7i.mdm.boot"
+            android:lockTaskMode="if_whitelisted"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|keyboard|keyboardHidden"
+            android:label="@string/launcher_label">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <!-- Device Admin Receiver -->
         <receiver
             android:name=".admin.MdmDeviceAdminReceiver"

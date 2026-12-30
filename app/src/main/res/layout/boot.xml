@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- While Android is still starting. The same look as the swipe screen that comes next -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/swipe_background">
+    <include android:id="@+id/bootMark" layout="@layout/institute" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" />
+</FrameLayout>

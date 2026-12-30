@@ -160,10 +160,18 @@ class Enforcer(private val context: Context, /** Leaves USB open for the compute
         } else if (rules.mode != Mode.MAINTENANCE) {
             dpm.clearPackagePersistentPreferredActivities(admin, context.packageName)
         }
+        bootScreen(rules.kiosk)
         val listed = dpm.getLockTaskPackages(admin).toSet()
         val features = Build.VERSION.SDK_INT < 28 || !rules.kiosk || dpm.getLockTaskFeatures(admin) == features(rules)
         val ok = features && listed == if (rules.kiosk) apps.kioskList(rules) else emptySet<String>()
         return ControlResult("kiosk", if (ok) APPLIED else FAILED, if (ok) "" else "Kiosk list differs")
+    }
+
+    /** Only for a tablet in the kiosk: otherwise the manufacturer's home screen should start as usual. */
+    private fun bootScreen(on: Boolean) {
+        val screen = ComponentName(context, com.z7i.mdm.ui.BootScreen::class.java)
+        val wanted = if (on) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        context.packageManager.run { if (getComponentEnabledSetting(screen) != wanted) setComponentEnabledSetting(screen, wanted, android.content.pm.PackageManager.DONT_KILL_APP) }
     }
 
     private fun resetProtection(policy: Policy?): ControlResult {
@@ -260,6 +268,7 @@ class Enforcer(private val context: Context, /** Leaves USB open for the compute
         runCatching { dpm.setSecureSetting(admin, Settings.Secure.DEFAULT_INPUT_METHOD, "") }
         (Rules.STUDENT + OPTIONAL).forEach { runCatching { dpm.clearUserRestriction(admin, it) } }
         dpm.clearPackagePersistentPreferredActivities(admin, context.packageName)
+        bootScreen(false)
         dpm.setUninstallBlocked(admin, context.packageName, false)
         if (Build.VERSION.SDK_INT >= 30) {
             dpm.setUserControlDisabledPackages(admin, emptyList())

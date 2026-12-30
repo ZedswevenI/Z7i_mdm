@@ -53,6 +53,15 @@ class EnforcerTest {
     private fun active(name: String) = app.getSystemService(UserManager::class.java).hasUserRestriction(name)
     private fun failures(r: List<ControlResult>) = r.filter { it.status == Status.FAILED }.map { "${it.key}: ${it.reason}" }
 
+    @Test fun `our start screen belongs to the kiosk`() {
+        fun on() = app.packageManager.getComponentEnabledSetting(ComponentName(app, com.z7i.mdm.ui.BootScreen::class.java)) == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        apply(Mode.CLASSROOM); assertTrue(on())
+        apply(Mode.EXAM); assertTrue(on())
+        apply(Mode.CLASSROOM, policy(classroom(kiosk = false))); assertFalse(on())
+        apply(Mode.CLASSROOM); assertTrue(on())
+        Enforcer(app).release(); assertFalse("the manufacturer's home screen is back", on())
+    }
+
     @Test fun `in class only approved apps can be opened`() {
         assertEquals(emptyList<String>(), failures(apply(Mode.CLASSROOM)))
         assertEquals(everything.toSet() - "app.learn", blocked())

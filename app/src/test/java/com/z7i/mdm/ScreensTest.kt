@@ -227,6 +227,10 @@ abstract class Screens(private val sizes: Map<String, String>) {
         pin.create("2580", pinPolicy()) { wait.countDown() }; wait.await(); pin.lock()
         draw("pin-enter", LauncherActivity::class.java) { a -> repeat(2) { (a.findViewById<ViewGroup>(R.id.row1).getChildAt(it)).performClick() } }; done()
     }
+    @Test fun boot() {
+        shadowOf(app.getSystemService(android.os.UserManager::class.java)).setUserUnlocked(false)
+        draw("boot", com.z7i.mdm.ui.BootScreen::class.java); done()
+    }
     @Test fun swipe() {
         state(Mode.CLASSROOM, pinPolicy()); Mdm.get(app).onScreenOff()
         draw("swipe", LauncherActivity::class.java) {

@@ -21,6 +21,11 @@
         <item name="materialAlertDialogTheme">@style/Theme.Mdm.Dialog</item>
     </style>
     <!-- Showing the wallpaper is what makes Android treat it as a home screen: apps shrink away into it instead of sliding sideways -->
+    <style name="Theme.Mdm.Boot" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/swipe_background</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
     <style name="Theme.Mdm.Home">
         <item name="android:windowShowWallpaper">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
