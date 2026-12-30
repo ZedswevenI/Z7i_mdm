@@ -59,6 +59,8 @@ class SwipeScreen(private val views: SwipeBinding, private val swiped: () -> Uni
         val c = views.root.context
         views.swipeName.text = student?.name
         views.swipeNumber.text = student?.let { c.getString(R.string.enrollment_number, it.enrollmentNumber) }
+        views.swipeBatch.text = student?.batch
+        views.swipeBatch.isVisible = !student?.batch.isNullOrBlank()
         // Only the digits, so that they can be large
         views.swipeClock.text = DateFormat.format(if (DateFormat.is24HourFormat(c)) "HH:mm" else "h:mm", Date(now))
         views.swipeDate.text = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"), Date(now))

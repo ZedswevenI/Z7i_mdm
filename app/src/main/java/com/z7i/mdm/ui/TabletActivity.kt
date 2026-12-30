@@ -45,14 +45,15 @@ class TabletActivity : AppCompatActivity() {
         views.status.addRow(R.drawable.ic_exam, R.color.ink_soft, getString(R.string.tablet_student), value = state.policy?.student?.name ?: getString(R.string.tablet_nobody))
         views.status.addRow(R.drawable.ic_tablet, R.color.ink_soft, getString(R.string.tablet_id), value = Store.get(this).deviceId?.take(8) ?: "—")
         views.status.addRow(R.drawable.ic_shield, R.color.ink_soft, getString(R.string.tablet_version), value = BuildConfig.VERSION_NAME)
-        for ((name, problem) in state.installs) {
+        val staff = state.decision.mode == Mode.MAINTENANCE
+        // A student can do nothing about an app that was not installed. Staff see it here and in the dashboard
+        for ((name, problem) in state.installs.filterValues { it == null || staff }) {
             val label = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(name, 0)).toString() }.getOrDefault(name)
             views.status.addRow(if (problem == null) R.drawable.ic_refresh else R.drawable.ic_alert, if (problem == null) R.color.accent else R.color.warn, getString(if (problem == null) R.string.installing else R.string.install_failed, label), problem)
         }
 
         views.controls.removeAllViews()
         // Students are not told which protections there are or which one is missing
-        val staff = state.decision.mode == Mode.MAINTENANCE
         views.controlsTitle.isVisible = staff
         views.controls.isVisible = staff
         if (!staff) return

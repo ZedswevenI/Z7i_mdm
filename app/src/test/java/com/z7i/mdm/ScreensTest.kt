@@ -67,7 +67,7 @@ abstract class Screens(private val sizes: Map<String, String>) {
         Store.get(app).controls = listOf("device.owner", "kiosk", "capture", "apps.allowlist").map { ControlResult(it, ControlResult.Status.APPLIED) } + ControlResult("usb", ControlResult.Status.UNSUPPORTED, "The tablet cannot switch off USB data; file transfer is still blocked")
     }
 
-    private fun policy(apps: Int = names.size, exams: List<Exam> = emptyList(), locked: Boolean = false, student: Student? = Student("Asha Raman", "E-1042")) =
+    private fun policy(apps: Int = names.size, exams: List<Exam> = emptyList(), locked: Boolean = false, student: Student? = Student("Asha Raman", "E-1042", "JEE Main 2027 - Batch A")) =
         Policy(4, student, locked, "", Classroom(true, (0 until apps).map { "app.n$it" }.toSet(), false, false, false, false, null, null, null, null), exams, emptyList())
 
     private fun state(mode: Mode, p: Policy? = policy(), e: Exam? = null, online: Boolean = true, until: Long? = null) {
@@ -157,6 +157,26 @@ abstract class Screens(private val sizes: Map<String, String>) {
             state(Mode.EXAM, e = exam); open("app.n0"); assertEquals("never dark in an exam", Int.MAX_VALUE, timeout())
         }
     }
+    @Test fun failedInstall() {
+        val shown = "could not be installed"
+        fun problems(mode: Mode): Boolean {
+            state(mode); val flow = Mdm.get(app).state as MutableStateFlow<UiState>
+            flow.value = flow.value.copy(installs = mapOf("com.x.app" to "The file is not the one staff checked"))
+            return Robolectric.buildActivity(TabletActivity::class.java).use { c ->
+                c.setup(); shadowOf(Looper.getMainLooper()).idle()
+                val found = arrayListOf<android.view.View>()
+                fun walk(v: android.view.View) { found += v; if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i)) }
+                walk(c.get().window.decorView)
+                found.any { it is android.widget.TextView && it.text.contains(shown) }
+            }
+        }
+        assertFalse("not for students", problems(Mode.CLASSROOM))
+        assertTrue("for staff", problems(Mode.MAINTENANCE))
+        // No longer wanted, or installed by now: gone without a restart
+        val mdm = Mdm.get(app)
+        Mdm::class.java.getDeclaredMethod("install").apply { isAccessible = true }.invoke(mdm)
+        assertTrue(mdm.state.value.installs.isEmpty())
+    }
     @Test fun messageFromStaff() {
         state(Mode.CLASSROOM); val mdm = Mdm.get(app)
         Robolectric.buildActivity(LauncherActivity::class.java).use { c ->
@@ -201,6 +221,8 @@ abstract class Screens(private val sizes: Map<String, String>) {
             assertTrue(it.findViewById<View>(R.id.swipe).isVisible)
             assertEquals("Asha Raman", it.findViewById<TextView>(R.id.swipeName).text.toString())
             assertTrue(it.findViewById<TextView>(R.id.swipeNumber).text.endsWith("E-1042"))
+            assertEquals("JEE Main 2027 - Batch A", it.findViewById<TextView>(R.id.swipeBatch).text.toString())
+            assertTrue(it.findViewById<View>(R.id.swipeBatch).isVisible)
         }; done()
     }
     @Test fun display() { state(Mode.CLASSROOM); com.z7i.mdm.ui.Display.setReading(app, true, 60); draw("display", com.z7i.mdm.ui.DisplayActivity::class.java); done() }

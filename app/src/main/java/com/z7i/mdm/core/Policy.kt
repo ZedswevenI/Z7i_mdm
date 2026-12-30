@@ -3,7 +3,7 @@ package com.z7i.mdm.core
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Student(val name: String, val enrollmentNumber: String)
+data class Student(val name: String, val enrollmentNumber: String, val batch: String = "")
 
 data class Period(val days: Set<Int>, val startMinute: Int, val endMinute: Int)
 
@@ -66,7 +66,7 @@ data class Policy(
             val lock = content.getJSONObject("lock")
             return Policy(
                 version = payload.getInt("version"),
-                student = content.optJSONObject("student")?.let { Student(it.getString("name"), it.getString("enrollmentNumber")) },
+                student = content.optJSONObject("student")?.let { Student(it.getString("name"), it.getString("enrollmentNumber"), it.optString("batch")) },
                 locked = lock.getBoolean("locked"),
                 lockMessage = lock.optString("message"),
                 classroom = Classroom(

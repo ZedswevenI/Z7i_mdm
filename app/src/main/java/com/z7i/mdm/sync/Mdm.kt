@@ -470,6 +470,9 @@ class Mdm private constructor(private val context: Context) {
     }
 
     private fun install() {
+        // What is installed by now, or no longer wanted, is not a problem any more
+        val open = store.policy?.releases.orEmpty().filter { installer.installedSha(it.packageName) != it.sha256 }.map { it.packageName }.toSet()
+        _state.update { it.copy(installs = it.installs.filterKeys(open::contains)) }
         if (!enforcer.isDeviceOwner) return
         for (r in store.policy?.releases.orEmpty().sortedBy { it.packageName == context.packageName }) {
             // Nothing changes during an exam
