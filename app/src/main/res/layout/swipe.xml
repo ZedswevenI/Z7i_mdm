@@ -3,6 +3,8 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/swipe_background" android:contentDescription="@string/swipe_open">
     <ImageView android:id="@+id/swipeWallpaper" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:importantForAccessibility="no" android:visibility="gone" />
     <View android:id="@+id/swipeShade" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/swipe_shade" android:visibility="gone" />
+    <!-- Where it is on the home screen -->
+    <include android:id="@+id/swipeMark" layout="@layout/institute" />
     <LinearLayout android:id="@+id/swipeContent" android:layout_width="match_parent" android:layout_height="match_parent" android:fitsSystemWindows="true" android:gravity="center_horizontal" android:orientation="vertical">
         <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="2" />
         <TextView android:id="@+id/swipeDate" style="@style/Text.Swipe" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginHorizontal="@dimen/gutter" android:gravity="center" android:textSize="@dimen/swipe_date" />

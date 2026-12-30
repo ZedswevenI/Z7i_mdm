@@ -44,6 +44,8 @@ android {
         targetSdk = 34
         versionCode = 20
         versionName = "2.0"
+        // Without encryption only to a computer the tablet is tested from
+        manifestPlaceholders["cleartext"] = "false"
     }
 
     // Without keystore.properties, debug builds work and release builds are left unsigned
@@ -61,6 +63,7 @@ android {
 
     buildTypes {
         debug {
+            manifestPlaceholders["cleartext"] = "true"
             buildConfigField("String", "SERVER_URL", "\"$devServerUrl\"")
             buildConfigField("String", "POLICY_PUBLIC_KEY", "\"$devPublicKey\"")
         }

@@ -1,8 +1,11 @@
 package com.z7i.mdm.ui
 
 import android.annotation.SuppressLint
+import android.graphics.Color
 import android.text.format.DateFormat
 import android.view.MotionEvent
+import android.widget.TextView
+import androidx.core.view.children
 import android.view.animation.PathInterpolator
 import androidx.core.view.isVisible
 import com.z7i.mdm.R
@@ -26,6 +29,9 @@ class SwipeScreen(private val views: SwipeBinding, private val swiped: () -> Uni
     val isShown get() = views.root.isVisible
 
     init {
+        // The background is dark in both appearances
+        views.swipeMark.root.children.forEach { (it as TextView).setTextColor(Color.WHITE) }
+        views.swipeMark.root.alpha = 0.18f
         // Touching is handled below. This is for screen readers and keyboards, which cannot swipe
         views.root.setOnClickListener { leave() }
         views.root.setOnTouchListener { _, e ->

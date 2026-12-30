@@ -80,7 +80,7 @@ class LauncherActivity : AppCompatActivity() {
         setContentView(views.root)
         // The wallpaper reaches behind the system's buttons; the institute's name stays above them
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        for (mark in listOf(views.mark.root, views.pin.institute.root)) ViewCompat.setOnApplyWindowInsetsListener(mark) { v, insets ->
+        for (mark in listOf(views.mark.root, views.pin.institute.root, views.swipe.swipeMark.root)) ViewCompat.setOnApplyWindowInsetsListener(mark) { v, insets ->
             v.translationY = -insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom.toFloat()
             insets
         }
