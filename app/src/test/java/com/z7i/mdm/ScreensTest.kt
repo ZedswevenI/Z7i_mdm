@@ -176,7 +176,7 @@ abstract class Screens(private val sizes: Map<String, String>) {
     }
     @Test fun locked() { state(Mode.LOCKED, policy(locked = true)); draw("locked", LauncherActivity::class.java); done() }
     @Test fun maintenance() { state(Mode.MAINTENANCE, until = now + 900_000); draw("maintenance", LauncherActivity::class.java); done() }
-    @Test fun unassigned() { state(Mode.CLASSROOM, policy(0, student = null)); draw("unassigned", LauncherActivity::class.java); done() }
+    @Test fun unassigned() { state(Mode.CLASSROOM, policy(0, student = null)); draw("unassigned", LauncherActivity::class.java) { assertEquals(app.getString(R.string.student_enter), it.findViewById<TextView>(R.id.stageMain).text.toString()) }; done() }
     private fun pinPolicy() = policy().let { it.copy(classroom = it.classroom.copy(studentPin = true)) }
     @Test fun pinChoose() { state(Mode.CLASSROOM, pinPolicy()); draw("pin-choose", LauncherActivity::class.java); done() }
     @Test fun pinEnter() {

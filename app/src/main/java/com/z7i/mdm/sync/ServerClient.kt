@@ -42,6 +42,10 @@ class ServerClient(private val context: Context) {
         if (!store.acceptPolicy(data.getString("policy"))) throw IOException("The server's answer could not be verified")
     }
 
+    /** Looks up a student, or with [confirm] gives this tablet to them. Returns the name and the number. */
+    fun student(number: String, confirm: Boolean): Pair<String, String> =
+        call("POST", "student", JSONObject().put("enrollmentNumber", number).put("confirm", confirm)).let { it.getString("name") to it.getString("enrollmentNumber") }
+
     @Synchronized
     fun token(): String {
         token?.takeIf { System.nanoTime() < tokenEndsAt }?.let { return it }

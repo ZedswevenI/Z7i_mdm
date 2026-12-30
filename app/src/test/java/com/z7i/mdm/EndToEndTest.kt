@@ -94,9 +94,17 @@ class EndToEndTest {
         val service = Robolectric.buildService(MdmWebSocketService::class.java).create().startCommand(0, 0)
         until("connection") { true.takeIf { mdm.state.value.online } }
 
-        // Class rules arrive without asking
+        // The student types the enrolment number, sees the name and confirms
         val id = store.deviceId!!
-        staff("assign", "deviceId" to id)
+        fun ask(number: String, confirm: Boolean): Pair<Pair<String, String>?, String?> {
+            var answer: Pair<Pair<String, String>?, String?>? = null
+            mdm.student(number, confirm) { s, p -> answer = s to p }
+            return until("answer about $number") { answer }
+        }
+        ask("E999", false).let { assertTrue(it.first == null && it.second!!.contains("not found")) }
+        assertEquals("Asha" to "E1", ask(" e1 ", false).first)
+        assertNull("looking is not taking", mdm.state.value.policy?.student)
+        assertEquals("Asha" to "E1", ask("E1", true).first)
         until("class policy") { mdm.state.value.policy?.student?.name?.takeIf { it == "Asha" } }
         until("rules applied") { true.takeIf { open("com.example.learn") && !open("com.openai.chatgpt") && !open("com.example.exam") } }
         until("server knows") { true.takeIf { staff("state", "deviceId" to id).let { it.optString("mode") == "CLASSROOM" && it.optString("policy") == "APPLIED" } } }

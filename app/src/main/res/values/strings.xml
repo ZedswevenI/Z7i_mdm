@@ -32,7 +32,13 @@
     <string name="app_unavailable">This app cannot be opened right now.</string>
 
     <string name="unassigned_title">Tablet is not assigned</string>
-    <string name="unassigned_body">Hand this tablet to a teacher, or wait until it has been assigned to you.</string>
+    <string name="unassigned_body">Enter your enrolment number to start.</string>
+    <string name="student_enter">Enter enrolment number</string>
+    <string name="student_number">Enrolment number</string>
+    <string name="student_confirm">Is this you?</string>
+    <string name="student_yes">Yes, this is me</string>
+    <string name="student_no">No</string>
+    <string name="student_offline">No connection. Connect to Wi-Fi and try again.</string>
     <string name="locked_title">Tablet is locked</string>
     <string name="locked_body">Your school has locked this tablet. Please speak to your teacher.</string>
     <string name="maintenance_title">Staff maintenance</string>

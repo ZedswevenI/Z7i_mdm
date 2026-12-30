@@ -49,6 +49,7 @@ import com.z7i.mdm.ui.TabletActivity
 import com.z7i.mdm.ui.WifiConnectActivity
 import com.z7i.mdm.ui.addRow
 import com.z7i.mdm.ui.askStaffCode
+import com.z7i.mdm.ui.askStudent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -206,7 +207,7 @@ class LauncherActivity : AppCompatActivity() {
                 main = R.string.exam_return to { openExam(exam) }, quiet = R.string.exam_end_staff to { askStaffCode("exam", R.string.exam_end_staff) }
             )
             full && exam != null && mode != Mode.UNASSIGNED -> showReadiness(exam, mode == Mode.EXAM_READY)
-            full -> stage(R.drawable.ic_tablet, getString(R.string.unassigned_title), getString(R.string.unassigned_body), quiet = R.string.staff_access to { askStaffCode("maintenance", R.string.staff_access) })
+            full -> stage(R.drawable.ic_tablet, getString(R.string.unassigned_title), getString(R.string.unassigned_body), main = R.string.student_enter to { askStudent() }, quiet = R.string.staff_access to { askStaffCode("maintenance", R.string.staff_access) })
             else -> showHome(state)
         }
     }

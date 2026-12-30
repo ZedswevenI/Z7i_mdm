@@ -365,6 +365,22 @@ class Mdm private constructor(private val context: Context) {
         main.post { done(problem) }
     }
 
+    /** [done] gets the student's name and number, or a message; an empty one means that there is no connection. */
+    fun student(number: String, confirm: Boolean, done: (Pair<String, String>?, String?) -> Unit) = network.execute {
+        var problem: String? = null
+        val student = try {
+            client.student(number, confirm)
+        } catch (e: ServerRefused) {
+            problem = e.message
+            null
+        } catch (_: IOException) {
+            problem = ""
+            null
+        }
+        if (student != null && confirm) sync()
+        main.post { done(student, problem) }
+    }
+
     /** Fetches the policy, applies it, reports the result and handles waiting commands. Several requests become one. */
     fun sync() {
         if (!syncQueued.compareAndSet(false, true)) return
