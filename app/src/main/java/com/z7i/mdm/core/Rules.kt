@@ -70,6 +70,10 @@ data class Rules(
             NO_BLUETOOTH_SHARING,
             NO_WIFI_DIRECT,
             NO_ASSIST_CONTENT,
+            // A SIM card is for the internet only, when the Wi-Fi fails. Emergency calls stay possible
+            UserManager.DISALLOW_OUTGOING_CALLS,
+            UserManager.DISALLOW_SMS,
+            UserManager.DISALLOW_AIRPLANE_MODE,
             // The box "app keeps stopping" has a button that leads to the settings
             NO_ERROR_DIALOGS
         )

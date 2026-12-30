@@ -283,7 +283,7 @@ class Enforcer(private val context: Context, /** Leaves USB open for the compute
 
     fun grantOwnPermissions() {
         if (!isDeviceOwner) return
-        val wanted = listOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION, /* for the serial number */ android.Manifest.permission.READ_PHONE_STATE) +
+        val wanted = listOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION, /* for the serial number */ android.Manifest.permission.READ_PHONE_STATE, /* to end calls */ android.Manifest.permission.ANSWER_PHONE_CALLS) +
             if (Build.VERSION.SDK_INT >= 33) listOf(android.Manifest.permission.POST_NOTIFICATIONS) else emptyList()
         wanted.forEach { runCatching { dpm.setPermissionGrantState(admin, context.packageName, it, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED) } }
     }

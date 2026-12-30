@@ -371,7 +371,8 @@ class LauncherActivity : AppCompatActivity() {
         // The symbol says it when all is well, and a phone has no room for more
         views.connection.isVisible = problem != null && resources.getBoolean(R.bool.wide)
         views.wifi.contentDescription = getString(R.string.wifi_spoken, getString(problem ?: R.string.online))
-        views.wifi.setImageResource(if (c == null) R.drawable.ic_offline else R.drawable.ic_wifi)
+        val mobile = c?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true && !c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        views.wifi.setImageResource(if (c == null) R.drawable.ic_offline else if (mobile) R.drawable.ic_mobile else R.drawable.ic_wifi)
         val color = getColor(if (c == null) R.color.bad else if (problem != null) R.color.warn else R.color.good)
         views.wifi.imageTintList = ColorStateList.valueOf(color)
         views.connection.setTextColor(color)

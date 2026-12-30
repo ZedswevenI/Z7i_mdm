@@ -157,6 +157,18 @@ abstract class Screens(private val sizes: Map<String, String>) {
             state(Mode.EXAM, e = exam); open("app.n0"); assertEquals("never dark in an exam", Int.MAX_VALUE, timeout())
         }
     }
+    @Test fun internetOverTheSimCard() {
+        val connectivity = app.getSystemService(android.net.ConnectivityManager::class.java)
+        fun symbol(transport: Int): Int {
+            val c = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+            shadowOf(c).addTransportType(transport); shadowOf(c).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            shadowOf(connectivity).setNetworkCapabilities(connectivity.activeNetwork, c)
+            state(Mode.CLASSROOM)
+            return Robolectric.buildActivity(LauncherActivity::class.java).use { it.setup(); shadowOf(it.get().findViewById<android.widget.ImageView>(R.id.wifi).drawable).createdFromResId }
+        }
+        assertEquals(R.drawable.ic_wifi, symbol(android.net.NetworkCapabilities.TRANSPORT_WIFI))
+        assertEquals(R.drawable.ic_mobile, symbol(android.net.NetworkCapabilities.TRANSPORT_CELLULAR))
+    }
     @Test fun failedInstall() {
         val shown = "could not be installed"
         fun problems(mode: Mode): Boolean {

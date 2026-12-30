@@ -60,6 +60,9 @@ class EnforcerTest {
         assertTrue(active(UserManager.DISALLOW_USB_FILE_TRANSFER) && active(UserManager.DISALLOW_FACTORY_RESET) && active(UserManager.DISALLOW_ADJUST_VOLUME))
         assertFalse("development builds stay reachable", active(UserManager.DISALLOW_DEBUGGING_FEATURES))
         assertFalse("students may use any Wi-Fi", active(UserManager.DISALLOW_CONFIG_WIFI))
+        // A SIM card gives internet and nothing else
+        assertTrue(active(UserManager.DISALLOW_OUTGOING_CALLS) && active(UserManager.DISALLOW_SMS) && active(UserManager.DISALLOW_AIRPLANE_MODE))
+        assertFalse(active(UserManager.DISALLOW_CONFIG_MOBILE_NETWORKS) || active(UserManager.DISALLOW_DATA_ROAMING))
     }
 
     @Test fun `an exam replaces the class apps and class rules return afterwards`() {

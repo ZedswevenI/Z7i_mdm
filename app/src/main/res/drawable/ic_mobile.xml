@@ -1,0 +1,4 @@
+<!-- Internet over the SIM card -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24" android:tint="@color/ink">
+    <path android:pathData="M4.5,19 L4.5,16.5 M9.5,19 L9.5,13 M14.5,19 L14.5,9 M19.5,19 L19.5,5" android:strokeColor="#000000" android:strokeWidth="2.4" android:strokeLineCap="round" />
+</vector>
