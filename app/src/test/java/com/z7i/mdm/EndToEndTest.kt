@@ -109,9 +109,23 @@ class EndToEndTest {
         until("rules applied") { true.takeIf { open("com.example.learn") && !open("com.openai.chatgpt") && !open("com.example.exam") } }
         until("server knows") { true.takeIf { staff("state", "deviceId" to id).let { it.optString("mode") == "CLASSROOM" && it.optString("policy") == "APPLIED" } } }
 
+        // The standard picture stays until the school's own one has really arrived
+        until("standard wallpaper") { true.takeIf { mdm.wallpaperFile.length() > 10_000 } }
+        staff("wallpaper", "present" to false)
+        until("policy with a missing picture") { true.takeIf { mdm.state.value.policy?.classroom?.wallpaper?.endsWith("missing.png") == true && !mdm.state.value.syncing } }
+        assertTrue("a missing picture changes nothing", mdm.wallpaperFile.length() > 10_000)
+        staff("wallpaper", "present" to true)
+        until("the school's own picture") { true.takeIf { mdm.wallpaperFile.length() in 1..500 } }
+
         // A signed command is carried out once
         staff("command", "deviceId" to id, "type" to "LOCK_SCREEN")
         until("command answered") { true.takeIf { staff("state", "deviceId" to id).optString("lastCommand") == "LOCK_SCREEN SUCCESS" } }
+
+        // A message waits until it was read, also when the app restarts
+        staff("message", "deviceId" to id)
+        until("message") { true.takeIf { mdm.state.value.message == "Exam in 10 minutes" && store.message != null } }
+        mdm.messageRead()
+        assertTrue(mdm.state.value.message == null && store.message == null)
 
         // The student's PIN: asked for by the school's policy, deleted by staff
         assertTrue(mdm.pin.isLocked(mdm.state.value))

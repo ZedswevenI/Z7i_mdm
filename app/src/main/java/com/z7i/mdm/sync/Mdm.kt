@@ -9,6 +9,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
@@ -31,6 +32,8 @@ import kotlinx.coroutines.flow.update
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -45,7 +48,11 @@ data class UiState(
     val syncing: Boolean = false,
     val lastSyncAt: Long = 0,
     /** Apps being installed (null) or that could not be installed (reason). */
-    val installs: Map<String, String?> = emptyMap()
+    val installs: Map<String, String?> = emptyMap(),
+    /** From staff, until the student has seen it. */
+    val message: String? = null,
+    /** When the picture on the home screen last changed. */
+    val wallpaperAt: Long = 0
 )
 
 sealed interface ExamStart {
@@ -61,6 +68,8 @@ class Mdm private constructor(private val context: Context) {
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "mdm-worker") }
     /** Separate, so a slow network never delays the start or end of an exam. */
     private val network = Executors.newSingleThreadExecutor { Thread(it, "mdm-network") }
+    /** For what a student is waiting for. It must not stand in line behind the download of an app. */
+    private val questions = Executors.newSingleThreadExecutor { Thread(it, "mdm-questions") }
     private val main = Handler(Looper.getMainLooper())
     private val store = Store.get(context)
     private val clock = TrustedClock(context)
@@ -70,7 +79,7 @@ class Mdm private constructor(private val context: Context) {
     val pin = PinLock(context, store, clock::now) { event(it) }
     private val syncQueued = AtomicBoolean()
 
-    private val _state = MutableStateFlow(UiState(store.isEnrolled, enforcer.isDeviceOwner, store.policy, decide(), store.controls, lastSyncAt = store.lastSyncAt))
+    private val _state = MutableStateFlow(UiState(store.isEnrolled, enforcer.isDeviceOwner, store.policy, decide(), store.controls, lastSyncAt = store.lastSyncAt, message = store.message))
     val state: StateFlow<UiState> = _state
 
     init {
@@ -100,10 +109,30 @@ class Mdm private constructor(private val context: Context) {
         done?.let { finished -> main.post { finished() } }
     }
 
+    /** When all rules were last put into force and read back. */
+    @Volatile private var appliedAt = -CHECK_AGAIN_MS
+    private val settle = Runnable {
+        if (homeVisible) worker.execute { guarded { clock.checkpoint(); if (isDue()) applyNow(); remindToCharge(); refreshApps() } }
+    }
+    private fun isDue() = android.os.SystemClock.elapsedRealtime() - appliedAt >= CHECK_AGAIN_MS || decide() != state.value.decision || store.controls.any { it.status == Status.FAILED }
+
+    /**
+     * The home screen is in front. Android keeps the rules in force by itself, and checking all of them takes so much work that the
+     * closing app would stutter. So it waits until the animation is over, and does it only when something changed or now and then.
+     */
+    fun onHome() {
+        if (decide().mode != state.value.decision.mode) return reconcile()
+        main.removeCallbacks(settle)
+        main.postDelayed(settle, 1500)
+    }
+
     private fun applyNow(): Decision {
+        appliedAt = android.os.SystemClock.elapsedRealtime()
         val before = state.value.decision
         val decision = decide()
         val lost = store.controls.filter { it.status == Status.APPLIED }.map { it.key }.toSet()
+        // Never without a picture, also offline
+        if (store.isEnrolled && !wallpaperFile.exists()) try { standardWallpaper() } catch (e: Exception) { Log.w(TAG, "Standard wallpaper: ${e.message}") }
         val controls = enforcer.apply(decision, store.policy)
         store.controls = controls
         controls.filter { it.status == Status.FAILED && it.key in lost }.forEach { Log.w(TAG, "Setting no longer active: ${it.key}") }
@@ -147,6 +176,23 @@ class Mdm private constructor(private val context: Context) {
             if (reason != null || sha != null && facts.doneSha != sha) store.setApplied("refresh_$name", "${maxOf(facts.doneAt, if (reason == null) 0 else p.refreshes[name] ?: 0)}|${sha ?: facts.doneSha.orEmpty()}")
         }
         if (student != null && complete) store.setApplied("apps_student", student)
+    }
+
+    /**
+     * A message from staff. It waits on the home screen until the student has read it. In another app, and during an exam, it also
+     * appears as a short text at once: nothing may cover the exam or pull the student out of it.
+     */
+    fun showMessage(text: String) {
+        store.message = text
+        _state.update { it.copy(message = text) }
+        if (homeVisible && state.value.decision.mode != Mode.EXAM) return
+        main.post { Toast.makeText(context, text, Toast.LENGTH_LONG).show() }
+        main.postDelayed({ if (store.message == text) Toast.makeText(context, text, Toast.LENGTH_LONG).show() }, 4000)
+    }
+
+    fun messageRead() {
+        store.message = null
+        _state.update { it.copy(message = null) }
     }
 
     fun chargeReminder(): ChargeReminder? {
@@ -366,18 +412,23 @@ class Mdm private constructor(private val context: Context) {
     }
 
     /** [done] gets the student's name and number, or a message; an empty one means that there is no connection. */
-    fun student(number: String, confirm: Boolean, done: (Pair<String, String>?, String?) -> Unit) = network.execute {
+    fun student(number: String, confirm: Boolean, done: (Pair<String, String>?, String?) -> Unit) = questions.execute {
         var problem: String? = null
         val student = try {
             client.student(number, confirm)
         } catch (e: ServerRefused) {
             problem = e.message
             null
-        } catch (_: IOException) {
+        } catch (e: Exception) {
+            if (e !is IOException) Log.e(TAG, "Asking for a student failed: ${e.javaClass.simpleName}")
             problem = ""
             null
         }
-        if (student != null && confirm) sync()
+        if (student != null && confirm) {
+            // The home screen opens at once; the apps may still be downloading
+            runCatching { if (store.acceptPolicy(client.policy())) reconcile() }
+            sync()
+        }
         main.post { done(student, problem) }
     }
 
@@ -392,7 +443,8 @@ class Mdm private constructor(private val context: Context) {
                 if (!store.acceptPolicy(client.policy())) event("POLICY_REJECTED")
                 store.lastSyncAt = clock.now()
                 worker.submit { guarded { applyNow() } }.get()
-                state.value.let { s -> s.policy?.let { client.report(it.version, s.decision, s.controls) } }
+                // A server that does not understand the report must not keep commands and apps away
+                try { state.value.let { s -> s.policy?.let { client.report(it.version, s.decision, s.controls) } } } catch (e: ServerRefused) { if (e.status == 401) throw e; Log.w(TAG, "Report refused: ${e.status}") }
                 client.commands().forEach { CommandRunner.get(context).run(it) }
                 while (true) {
                     val events = store.nextEvents()
@@ -401,7 +453,8 @@ class Mdm private constructor(private val context: Context) {
                     store.dropEvents(events.length())
                 }
                 _state.update { it.copy(lastSyncAt = store.lastSyncAt) }
-                wallpaper()
+                // A picture that cannot be fetched must not keep the apps away
+                try { wallpaper() } catch (e: Exception) { Log.w(TAG, "Wallpaper not fetched: ${e.message ?: e.javaClass.simpleName}") }
                 install()
                 worker.execute { guarded { refreshApps() } }
             } catch (e: IOException) {
@@ -421,6 +474,8 @@ class Mdm private constructor(private val context: Context) {
         for (r in store.policy?.releases.orEmpty().sortedBy { it.packageName == context.packageName }) {
             // Nothing changes during an exam
             if (decide().mode == Mode.EXAM) return
+            // A version for testing by cable would otherwise replace itself with the one for students
+            if (com.z7i.mdm.BuildConfig.DEBUG && r.packageName == context.packageName) continue
             if (!installer.needsInstall(r)) continue
             _state.update { it.copy(installs = it.installs + (r.packageName to null)) }
             val problem = installer.install(r) { decide().mode != Mode.EXAM }
@@ -447,16 +502,33 @@ class Mdm private constructor(private val context: Context) {
 
     val wallpaperFile = File(context.filesDir, "wallpaper")
 
+    /** The picture that comes with the app. */
+    private fun standardWallpaper() = context.resources.openRawResource(R.raw.wallpaper).use { saveWallpaper(it.readBytes()) }
+
+    /** In one step, so that the home screen never reads half a picture. */
+    private fun saveWallpaper(picture: ByteArray) {
+        val half = File(context.filesDir, "wallpaper.new")
+        half.writeBytes(picture)
+        Files.move(half.toPath(), wallpaperFile.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        _state.update { it.copy(wallpaperAt = wallpaperFile.lastModified()) }
+    }
+
+    /** The school's choice replaces the picture that is there only once it has arrived. Until then every sync tries again. */
     private fun wallpaper() {
         val url = store.policy?.classroom?.wallpaper
-        if (url == store.applied("wallpaper")) return
-        if (url == null) wallpaperFile.delete() else {
-            val bytes = client.http.newCall(Request.Builder().url(url).build()).execute().use { r -> if (r.isSuccessful) r.body?.source()?.let { s -> s.request(MAX_IMAGE + 1); s.buffer.readByteArray() } else null }
-            if (bytes == null || bytes.size > MAX_IMAGE) return
-            wallpaperFile.writeBytes(bytes)
+        if (url == store.applied("wallpaper") && wallpaperFile.exists()) return
+        if (url == null) standardWallpaper() else {
+            val picture = client.http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+                if (!r.isSuccessful) throw IOException("answer ${r.code}")
+                r.body!!.source().let { it.request(MAX_IMAGE + 1); it.buffer.readByteArray() }
+            }
+            if (picture.size > MAX_IMAGE) throw IOException("too large")
+            val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(picture, 0, picture.size, size)
+            if (size.outWidth <= 0) throw IOException("not a picture")
+            saveWallpaper(picture)
         }
         store.setApplied("wallpaper", url)
-        _state.update { it.copy(lastSyncAt = store.lastSyncAt) }
     }
 
     fun setOnline(online: Boolean) = _state.update { it.copy(online = online) }
@@ -464,6 +536,7 @@ class Mdm private constructor(private val context: Context) {
     private fun guarded(work: () -> Unit) = try { work() } catch (e: Exception) { Log.e(TAG, "Applying rules failed", e) }
 
     companion object {
+        private const val CHECK_AGAIN_MS = 15 * 60_000L
         private const val TAG = "Mdm"
         private const val FRESH_MS = 24 * 3_600_000L
         const val MAINTENANCE_MS = 15 * 60_000L

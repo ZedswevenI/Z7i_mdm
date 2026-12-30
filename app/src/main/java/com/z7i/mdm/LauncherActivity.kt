@@ -86,7 +86,7 @@ class LauncherActivity : AppCompatActivity() {
             insets
         }
         preparing = savedInstanceState?.getString("preparing")
-        pinScreen = PinScreen(this, views.pin, mdm) { mdm.reconcile(); show(mdm.state.value) }
+        pinScreen = PinScreen(this, views.pin, mdm) { mdm.onHome(); show(mdm.state.value) }
         swipeScreen = SwipeScreen(views.swipe) {
             val app = mdm.uncover()
             show(mdm.state.value)
@@ -113,6 +113,11 @@ class LauncherActivity : AppCompatActivity() {
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { mdm.state.collect(::show) } }
     }
 
+    override fun onDestroy() {
+        message?.dismiss()
+        super.onDestroy()
+    }
+
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
         out.putString("preparing", preparing)
@@ -129,7 +134,7 @@ class LauncherActivity : AppCompatActivity() {
         showNetwork()
         // Every time: pressing Home during enrolment must lead back to it
         if (!mdm.state.value.enrolled) startActivity(Intent(this, MainActivity::class.java))
-        mdm.reconcile()
+        mdm.onHome()
         // The kiosk first, so that the PIN screen opens inside it
         matchKiosk()
         askForPin(mdm.state.value)
@@ -179,8 +184,20 @@ class LauncherActivity : AppCompatActivity() {
         return locked
     }
 
+    private var message: androidx.appcompat.app.AlertDialog? = null
+
+    /** Only after the PIN, and not over an exam. */
+    private fun showMessage(state: UiState) {
+        if (message?.isShowing == true) return
+        val text = state.message ?: return
+        if (state.decision.mode == Mode.EXAM) return
+        message = com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle(R.string.message_title).setMessage(text).setCancelable(false)
+            .setPositiveButton(R.string.message_ok) { _, _ -> mdm.messageRead() }.show()
+    }
+
     private fun show(state: UiState) {
-        if (askForPin(state)) return
+        if (askForPin(state)) { message?.dismiss(); return }
+        showMessage(state)
         val student = state.policy?.student
         views.student.text = student?.name
         views.number.text = student?.enrollmentNumber

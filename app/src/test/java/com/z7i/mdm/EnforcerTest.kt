@@ -210,4 +210,19 @@ class EnforcerTest {
         assertEquals(emptySet<String>(), blocked())
         assertEquals(0, dpm.getLockTaskPackages(admin).size)
     }
+
+    @Test fun `Samsung's window bar is switched off, if the setup by cable allowed it`() {
+        fun value() = android.provider.Settings.Global.getString(app.contentResolver, Enforcer.WINDOW_BAR)
+        fun result() = Enforcer(app).apply(Decision(Mode.CLASSROOM), policy()).first { it.key == "windowbar" }
+        assertEquals("other makers have none", ControlResult.Status.UNSUPPORTED, result().status)
+        org.robolectric.shadows.ShadowBuild.setManufacturer("samsung")
+        android.provider.Settings.Global.putString(app.contentResolver, Enforcer.WINDOW_BAR, "1")
+        shadowOf(app).denyPermissions(android.Manifest.permission.WRITE_SECURE_SETTINGS)
+        assertEquals("staff can see which tablet was not set up by cable", ControlResult.Status.UNSUPPORTED, result().status)
+        shadowOf(app).grantPermissions(android.Manifest.permission.WRITE_SECURE_SETTINGS)
+        assertEquals(ControlResult.Status.APPLIED, result().status)
+        assertEquals("0", value())
+        shadowOf(app).denyPermissions(android.Manifest.permission.WRITE_SECURE_SETTINGS)
+        assertEquals("switched off by the setup program itself", ControlResult.Status.APPLIED, result().status)
+    }
 }

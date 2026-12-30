@@ -157,6 +157,16 @@ abstract class Screens(private val sizes: Map<String, String>) {
             state(Mode.EXAM, e = exam); open("app.n0"); assertEquals("never dark in an exam", Int.MAX_VALUE, timeout())
         }
     }
+    @Test fun messageFromStaff() {
+        state(Mode.CLASSROOM); val mdm = Mdm.get(app)
+        Robolectric.buildActivity(LauncherActivity::class.java).use { c ->
+            c.setup(); mdm.homeVisible = true; mdm.showMessage("Exam in 10 minutes"); shadowOf(Looper.getMainLooper()).idle()
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+            assertTrue(dialog.isShowing)
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(); shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(dialog.isShowing); assertNull(mdm.state.value.message)
+        }
+    }
     @Test fun homeWithExam() { state(Mode.CLASSROOM, e = exam); draw("home-exam", LauncherActivity::class.java); done() }
     @Test fun homeEmptyOffline() { state(Mode.CLASSROOM, policy(0), online = false); draw("home-empty", LauncherActivity::class.java); done() }
     @Test fun examReady() { state(Mode.EXAM_READY, e = exam.copy(startsAt = now - 1000)); draw("exam-ready", LauncherActivity::class.java); done() }

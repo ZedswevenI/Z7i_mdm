@@ -28,6 +28,8 @@ class Keyboard : InputMethodService() {
     enum class Page(val rows: List<String>) {
         LETTERS(listOf("1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm")),
         SIGNS(listOf("1234567890", "@#₹%&*-+=/", "()[]{}<>_", "'\":;!?|")),
+        /** Only for our own fields: in another app a number may need a sign or a decimal point. */
+        DIGITS(listOf("123", "456", "789", "0")),
         SCIENCE(listOf("⁰¹²³⁴⁵⁶⁷⁸⁹", "₀₁₂₃₄₅₆₇₈₉", "√×÷±≈≠≤≥∞", "πθαβγλμωΔΩ°"))
     }
     private enum class Shift { OFF, ONCE, LOCKED }
@@ -79,7 +81,8 @@ class Keyboard : InputMethodService() {
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         setInputView(onCreateInputView())
-        page = when (info.inputType and InputType.TYPE_MASK_CLASS) {
+        val type = info.inputType and InputType.TYPE_MASK_CLASS
+        page = if (type == InputType.TYPE_CLASS_NUMBER && info.packageName == packageName) Page.DIGITS else when (type) {
             InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_DATETIME -> Page.SIGNS
             else -> Page.LETTERS
         }
@@ -103,6 +106,7 @@ class Keyboard : InputMethodService() {
 
     private fun draw() {
         board.removeAllViews()
+        if (page == Page.DIGITS) return digits()
         page.rows.forEachIndexed { i, signs ->
             val row = row()
             val last = i == page.rows.lastIndex
@@ -125,6 +129,17 @@ class Keyboard : InputMethodService() {
             key("⏎", 2f, soft = true, spoken = R.string.key_enter) { sendKeyChar('\n') }
         }
     }
+
+    private fun digits() = page.rows.forEach { signs ->
+        val row = row()
+        row.gap()
+        if (signs == "0") row.key("⌫", 1f, soft = true, spoken = R.string.key_delete, repeats = true, action = ::delete)
+        for (sign in signs) row.key(sign.toString(), 1f) { write(sign.toString()) }
+        if (signs == "0") row.key("⏎", 1f, soft = true, spoken = R.string.key_enter) { sendKeyChar('\n') }
+        row.gap()
+    }
+
+    private fun LinearLayout.gap() = addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
 
     private fun write(text: String) {
         currentInputConnection?.commitText(text, 1)

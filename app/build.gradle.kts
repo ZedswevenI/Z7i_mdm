@@ -43,7 +43,7 @@ android {
         // The school's Samsung tablets run Android 11 or newer
         minSdk = 30
         targetSdk = 34
-        versionCode = 23
+        versionCode = 27
         versionName = "2.0"
         // Without encryption only to a computer the tablet is tested from
         manifestPlaceholders["cleartext"] = "false"
@@ -86,6 +86,16 @@ android {
             buildConfigField("String", "SERVER_URL", "\"$stagingServerUrl\"")
             buildConfigField("String", "POLICY_PUBLIC_KEY", "\"$stagingPublicKey\"")
             matchingFallbacks += "release"
+        }
+        // For testing one real tablet by cable: the live server and the permanent key, but USB stays open. Never for students
+        create("fieldtest") {
+            initWith(getByName("debug"))
+            manifestPlaceholders["cleartext"] = "false"
+            signingConfig = signingConfigs.findByName("release")
+            versionNameSuffix = "-usb-test"
+            buildConfigField("String", "SERVER_URL", "\"$productionServerUrl\"")
+            buildConfigField("String", "POLICY_PUBLIC_KEY", "\"$productionPublicKey\"")
+            matchingFallbacks += "debug"
         }
     }
 

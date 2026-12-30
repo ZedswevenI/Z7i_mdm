@@ -110,6 +110,11 @@ class Store private constructor(context: Context) {
     fun codesBlockedUntil(purpose: String) = prefs.getLong("code_block_$purpose", 0)
     fun setCodesBlockedUntil(purpose: String, v: Long) { prefs.edit().putLong("code_block_$purpose", v).commit() }
 
+    /** The last message from staff the student has not read yet. */
+    var message: String?
+        get() = prefs.getString("message", null)
+        set(v) { prefs.edit().putString("message", v).commit() }
+
     // ── The student's PIN ───────────────────────────────────────────────────
     /** Student, salt and hash. Encrypted with a key of this tablet, because a short PIN alone is quick to guess. */
     var pin: String?

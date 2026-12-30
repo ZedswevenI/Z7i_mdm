@@ -64,16 +64,12 @@ class AppControl(private val context: Context, private val dpm: DevicePolicyMana
     fun kioskList(rules: Rules): Set<String> = rules.allowed - browsers() + helpers(rules) + context.packageName
 
     /**
-     * Parts of Android that approved apps need inside the kiosk: the question for a permission and, except in exams,
-     * choosing a file or photo. Everything else an app tries to open is blocked.
+     * The one part of Android that approved apps need inside the kiosk: the question for a permission. Choosing files or photos
+     * is not needed at this school and stays blocked, like everything else an app tries to open.
      */
     private fun helpers(rules: Rules): Set<String> {
         if (rules.allowed.isEmpty()) return emptySet()
-        val pick = if (rules.mode == com.z7i.mdm.core.Mode.EXAM) emptyList() else listOf(
-            Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),
-            Intent("android.provider.action.PICK_IMAGES").setType("image/*")
-        )
-        return (pick + Intent("android.content.pm.action.REQUEST_PERMISSIONS")).mapNotNull { pm.resolveActivity(it, PackageManager.MATCH_SYSTEM_ONLY)?.activityInfo }
+        return listOf(Intent("android.content.pm.action.REQUEST_PERMISSIONS")).mapNotNull { pm.resolveActivity(it, PackageManager.MATCH_SYSTEM_ONLY)?.activityInfo }
             .filter { it.packageName != "android" && it.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 }.map { it.packageName }.toSet()
     }
 

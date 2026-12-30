@@ -52,6 +52,12 @@ class CommandRunner private constructor(private val context: Context) {
                 require(app in mdm.state.value.policy?.classroom?.packages.orEmpty()) { "Not one of the approved apps" }
                 enforcer.clearData(app) { ok -> answer(id, ok, if (ok) "Data cleared" else "Could not clear the data") }
             }
+            "MESSAGE" -> {
+                val text = args.getString("text").trim().take(300)
+                require(text.isNotEmpty()) { "Empty message" }
+                mdm.showMessage(text)
+                answer(id, true, "Message shown")
+            }
             "END_EXAM" -> mdm.endExam().let { answer(id, it, if (it) "Exam ended" else "No exam is running") }
             "RESET_STUDENT_PIN" -> {
                 mdm.pin.reset()

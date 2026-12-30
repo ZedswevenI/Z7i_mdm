@@ -28,6 +28,7 @@ fun android.content.Context.controlLabel(key: String): String = when (key) {
     "camera" -> getString(R.string.control_camera)
     "statusbar" -> getString(R.string.control_statusbar)
     "keyguard" -> getString(R.string.control_keyguard)
+    "windowbar" -> getString(R.string.control_windowbar)
     "keyboards" -> getString(R.string.control_keyboards)
     "selfprotection" -> getString(R.string.control_self)
     "messages" -> getString(R.string.control_messages)

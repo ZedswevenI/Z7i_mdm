@@ -36,7 +36,7 @@ class ServerClient(private val context: Context) {
             .put("deviceName", Build.MODEL).put("manufacturer", Build.MANUFACTURER).put("model", Build.MODEL)
             .put("androidVersion", Build.VERSION.RELEASE).put("sdkVersion", Build.VERSION.SDK_INT.toString()).put("serialNumber", serial())
         val publicKey = DeviceKey.publicKey()
-        val data = call("POST", "enroll", JSONObject().put("token", code).put("publicKey", publicKey).put("signature", DeviceKey.sign("enroll:$code")).put("agentVersion", BuildConfig.VERSION_NAME).put("hardware", hardware), signedIn = false)
+        val data = call("POST", "enroll", JSONObject().put("token", code).put("publicKey", publicKey).put("signature", DeviceKey.sign("enroll:$code")).put("agentVersion", VERSION).put("hardware", hardware), signedIn = false)
         clock.set(data.getLong("serverTime"))
         store.saveEnrollment(data.getString("deviceId"), data.getString("recoverySecret"))
         if (!store.acceptPolicy(data.getString("policy"))) throw IOException("The server's answer could not be verified")
@@ -72,7 +72,7 @@ class ServerClient(private val context: Context) {
         val battery = context.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
         call("POST", "report", JSONObject().put("version", version).put("status", status).put("mode", decision.mode.name).put("controls", list)
             .put("exam", decision.exam?.let { JSONObject().put("id", it.id).put("state", decision.mode.name) } ?: JSONObject.NULL)
-            .put("batteryLevel", battery.coerceIn(0, 100)).put("mdmVersion", BuildConfig.VERSION_NAME).put("androidVersion", Build.VERSION.RELEASE))
+            .put("batteryLevel", battery.coerceIn(0, 100)).put("mdmVersion", VERSION).put("serialNumber", serial()).put("androidVersion", Build.VERSION.RELEASE))
     }
 
     fun events(events: JSONArray) { call("POST", "events", JSONObject().put("events", events)) }
@@ -99,5 +99,9 @@ class ServerClient(private val context: Context) {
         ""
     }
 
-    private companion object { val JSON = "application/json".toMediaType() }
+    private companion object {
+        val JSON = "application/json".toMediaType()
+        /** For the dashboard only. The name stays the same for students, the number tells staff which build it is. */
+        val VERSION = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+    }
 }

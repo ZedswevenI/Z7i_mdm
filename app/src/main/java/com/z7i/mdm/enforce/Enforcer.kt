@@ -31,8 +31,12 @@ class Enforcer(private val context: Context, /** Leaves USB open for the compute
 
     val isDeviceOwner: Boolean get() = dpm.isDeviceOwnerApp(context.packageName)
 
+    private var permissionsGranted = false
+
     fun apply(decision: Decision, policy: Policy?): List<ControlResult> {
         if (!isDeviceOwner) return listOf(ControlResult("device.owner", FAILED, "The app is not Device Owner"))
+        // Also after an update that needs a permission the version before did not have
+        if (!permissionsGranted) { grantOwnPermissions(); permissionsGranted = true }
         val rules = Rules.of(decision, policy)
         val results = mutableListOf(ControlResult("device.owner", APPLIED))
         fun control(key: String, action: () -> ControlResult) {
@@ -61,6 +65,8 @@ class Enforcer(private val context: Context, /** Leaves USB open for the compute
         control("statusbar") {
             check("statusbar", dpm.setStatusBarDisabled(admin, rules.kiosk), "Refused by the tablet")
         }
+        control("windowbar") { windowBar(rules) }
+        quickAnimations()
         control("keyguard") {
             val wanted = if (rules.kiosk) DevicePolicyManager.KEYGUARD_DISABLE_FEATURES_ALL else DevicePolicyManager.KEYGUARD_DISABLE_FEATURES_NONE
             dpm.setKeyguardDisabledFeatures(admin, wanted)
@@ -188,6 +194,29 @@ class Enforcer(private val context: Context, /** Leaves USB open for the compute
         return ControlResult("usb", if (dpm.isUsbDataSignalingEnabled == allowed) APPLIED else FAILED)
     }
 
+    /** Apps open and close in half the time. Only possible with the permission from the setup by cable; nothing depends on it. */
+    private fun quickAnimations() {
+        if (context.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        for (name in listOf(Settings.Global.WINDOW_ANIMATION_SCALE, Settings.Global.TRANSITION_ANIMATION_SCALE))
+            if (Settings.Global.getFloat(context.contentResolver, name, 1f) != 0.5f) runCatching { Settings.Global.putFloat(context.contentResolver, name, 0.5f) }
+    }
+
+    /**
+     * Samsung shows a small bar above every app, for split screen and floating windows. The kiosk refuses those, but pulling the
+     * bar down leaves an invisible window behind that swallows every touch until the tablet restarts.
+     */
+    private fun windowBar(rules: Rules): ControlResult {
+        val key = "windowbar"
+        if (!Build.MANUFACTURER.equals("samsung", ignoreCase = true)) return ControlResult(key, UNSUPPORTED, "Only on Samsung tablets")
+        fun hidden() = Settings.Global.getString(context.contentResolver, WINDOW_BAR) == "0"
+        if (rules.kiosk && !hidden()) {
+            if (context.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                return ControlResult(key, UNSUPPORTED, "Only tablets set up by cable can switch it off")
+            Settings.Global.putString(context.contentResolver, WINDOW_BAR, "0")
+        }
+        return ControlResult(key, if (!rules.kiosk || hidden()) APPLIED else FAILED, if (!rules.kiosk || hidden()) "" else "Not active after applying")
+    }
+
     /** Set once per change, so a student may adjust them afterwards unless volume is locked. */
     private fun comfort(policy: Policy) {
         fun once(name: String, value: String?, action: () -> Unit) {
@@ -254,13 +283,14 @@ class Enforcer(private val context: Context, /** Leaves USB open for the compute
 
     fun grantOwnPermissions() {
         if (!isDeviceOwner) return
-        val wanted = listOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION) +
+        val wanted = listOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION, /* for the serial number */ android.Manifest.permission.READ_PHONE_STATE) +
             if (Build.VERSION.SDK_INT >= 33) listOf(android.Manifest.permission.POST_NOTIFICATIONS) else emptyList()
         wanted.forEach { runCatching { dpm.setPermissionGrantState(admin, context.packageName, it, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED) } }
     }
 
     companion object {
         private const val TAG = "Enforcer"
+        const val WINDOW_BAR = "multi_window_menu_in_full_screen"
         private const val DEBUGGING = android.os.UserManager.DISALLOW_DEBUGGING_FEATURES
         private val OPTIONAL = setOf(android.os.UserManager.DISALLOW_ADJUST_VOLUME, "no_bluetooth", "no_content_capture", "no_content_suggestions", "no_printing", "no_system_error_dialogs", android.os.UserManager.DISALLOW_AUTOFILL)
     }

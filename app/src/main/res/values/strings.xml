@@ -33,6 +33,8 @@
 
     <string name="unassigned_title">Tablet is not assigned</string>
     <string name="unassigned_body">Enter your enrolment number to start.</string>
+    <string name="message_title">Message from your school</string>
+    <string name="message_ok">OK</string>
     <string name="student_enter">Enter enrolment number</string>
     <string name="student_number">Enrolment number</string>
     <string name="student_confirm">Is this you?</string>
@@ -135,6 +137,7 @@
     <string name="control_capture">Screenshots</string>
     <string name="control_camera">Camera</string>
     <string name="control_statusbar">Notification panel</string>
+    <string name="control_windowbar">Samsung window bar</string>
     <string name="control_keyguard">Lock screen</string>
     <string name="control_keyboards">Keyboards</string>
     <string name="control_self">Z7i MDM app</string>
