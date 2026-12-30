@@ -181,11 +181,28 @@ class Mdm private constructor(private val context: Context) {
         sync()
     }
 
-    /** The screen went dark. The PIN screen is put in front now, so nothing is visible when it lights up again. */
+    /** The screen went dark and nobody has swiped since. */
+    @Volatile private var covered = false
+    /** The app the student opened from the home screen and has not left. */
+    @Volatile var openApp: String? = null
+    /** The app to go back to after swiping. */
+    @Volatile private var interrupted: String? = null
+
+    fun isCovered(state: UiState) = covered && pin.mayCover(state)
+
+    /** The student has swiped. Returns the app that was open; with a PIN the student starts at the home screen. */
+    fun uncover(): String? {
+        covered = false
+        return interrupted.also { interrupted = null }
+    }
+
+    /** The screen went dark. The swipe screen is put in front now, so nothing else is visible when it lights up again. */
     fun onScreenOff() {
         pin.lock()
-        // The home screen asks for the PIN
-        if (pin.isLocked(state.value)) showHome()
+        if (!pin.mayCover(state.value)) return
+        if (pin.isLocked(state.value)) interrupted = null else if (!covered) interrupted = openApp
+        covered = true
+        showHome()
     }
 
     fun showHome() = runCatching { context.startActivity(Intent(context, LauncherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

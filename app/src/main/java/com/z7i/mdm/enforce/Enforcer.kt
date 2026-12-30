@@ -64,8 +64,8 @@ class Enforcer(private val context: Context, /** Leaves USB open for the compute
         control("keyguard") {
             val wanted = if (rules.kiosk) DevicePolicyManager.KEYGUARD_DISABLE_FEATURES_ALL else DevicePolicyManager.KEYGUARD_DISABLE_FEATURES_NONE
             dpm.setKeyguardDisabledFeatures(admin, wanted)
-            // With a student PIN, Android's own swipe screen would only be in the way. Android refuses if it has a password itself
-            runCatching { dpm.setKeyguardDisabled(admin, rules.kiosk && policy?.student != null && policy.classroom.studentPin) }
+            // The home screen has its own swipe screen and PIN. Android refuses if it has a password itself
+            runCatching { dpm.setKeyguardDisabled(admin, rules.kiosk) }
             check("keyguard", dpm.getKeyguardDisabledFeatures(admin) == wanted)
         }
         control("keyboards") {

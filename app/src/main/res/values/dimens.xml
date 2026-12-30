@@ -7,4 +7,9 @@
     <dimen name="mark_large">120dp</dimen>
     <dimen name="mark_small">20dp</dimen>
     <dimen name="mark_gap">-14dp</dimen>
+    <dimen name="swipe_clock">104sp</dimen>
+    <dimen name="swipe_name">24sp</dimen>
+    <dimen name="home_name">17sp</dimen>
+    <dimen name="home_number">13sp</dimen>
+    <dimen name="swipe_date">19sp</dimen>
 </resources>

@@ -44,6 +44,7 @@ import com.z7i.mdm.sync.Mdm
 import com.z7i.mdm.sync.UiState
 import com.z7i.mdm.ui.DisplayActivity
 import com.z7i.mdm.ui.PinScreen
+import com.z7i.mdm.ui.SwipeScreen
 import com.z7i.mdm.ui.TabletActivity
 import com.z7i.mdm.ui.WifiConnectActivity
 import com.z7i.mdm.ui.addRow
@@ -59,6 +60,7 @@ class LauncherActivity : AppCompatActivity() {
     private lateinit var views: ActivityLauncherBinding
     private lateinit var mdm: Mdm
     private lateinit var pinScreen: PinScreen
+    private lateinit var swipeScreen: SwipeScreen
     private val adapter = AppAdapter(::open)
     /** The exam whose readiness screen the student opened before it became compulsory. */
     private var preparing: String? = null
@@ -84,8 +86,17 @@ class LauncherActivity : AppCompatActivity() {
         }
         preparing = savedInstanceState?.getString("preparing")
         pinScreen = PinScreen(this, views.pin, mdm) { mdm.reconcile(); show(mdm.state.value) }
+        swipeScreen = SwipeScreen(views.swipe) {
+            val app = mdm.uncover()
+            show(mdm.state.value)
+            // What was behind it comes forward
+            val next = if (pinScreen.isShown) views.pin.root else views.content
+            next.alpha = 0f
+            next.animate().alpha(1f).setDuration(220)
+            if (app != null && app in Rules.of(mdm.state.value.decision, mdm.state.value.policy).allowed) start(app)
+        }
         // This is the home screen: there is nothing to go back to
-        onBackPressedDispatcher.addCallback(this) { if (pinScreen.isShown) pinScreen.back() else if (preparing != null) { preparing = null; show(mdm.state.value) } }
+        onBackPressedDispatcher.addCallback(this) { if (swipeScreen.isShown) Unit else if (pinScreen.isShown) pinScreen.back() else if (preparing != null) { preparing = null; show(mdm.state.value) } }
 
         views.apps.layoutManager = GridLayoutManager(this, 4)
         views.apps.adapter = adapter
@@ -110,6 +121,7 @@ class LauncherActivity : AppCompatActivity() {
         super.onResume()
         resumed = true
         mdm.homeVisible = true
+        mdm.openApp = null
         registerReceiver(ticker, IntentFilter(Intent.ACTION_TIME_TICK).apply { addAction(Intent.ACTION_BATTERY_CHANGED) })
         showTime()
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
@@ -155,18 +167,22 @@ class LauncherActivity : AppCompatActivity() {
 
     // ── What is on the screen ───────────────────────────────────────────────
 
-    /** Nothing of the student is visible until the PIN has been entered. */
+    /** First the swipe screen, then the PIN. Nothing else can be used until both are passed. */
     private fun askForPin(state: UiState): Boolean {
-        val locked = mdm.pin.isLocked(state)
+        val covered = mdm.isCovered(state)
+        val locked = covered || mdm.pin.isLocked(state)
         // Covered is not enough: a USB keyboard or a screen reader would still reach what is underneath
         views.content.visibility = if (locked) android.view.View.INVISIBLE else android.view.View.VISIBLE
-        if (locked) pinScreen.open() else pinScreen.close()
+        if (locked && !covered) pinScreen.open() else pinScreen.close()
+        if (covered) { showWallpaper(); showTime(); swipeScreen.show(state.policy?.student, mdm.now()) } else swipeScreen.close()
         return locked
     }
 
     private fun show(state: UiState) {
         if (askForPin(state)) return
-        views.student.text = state.policy?.student?.name
+        val student = state.policy?.student
+        views.student.text = student?.name
+        views.number.text = student?.enrollmentNumber
         showTime()
         val exam = state.decision.exam
         if (preparing != null && preparing != exam?.id) preparing = null
@@ -309,6 +325,7 @@ class LauncherActivity : AppCompatActivity() {
         val options = if (Build.VERSION.SDK_INT >= 28 && getSystemService(DevicePolicyManager::class.java).isLockTaskPermitted(name)) (from?.let { ActivityOptions.makeScaleUpAnimation(it, 0, 0, it.width, it.height) } ?: ActivityOptions.makeBasic()).setLockTaskEnabled(true).toBundle() else null
         try {
             startActivity(requireNotNull(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options)
+            mdm.openApp = name
             // In an exam the screen never goes dark by itself
             runCatching { mdm.enforcer.setScreenTimeout(if (mdm.state.value.decision.mode == Mode.EXAM) Int.MAX_VALUE else com.z7i.mdm.ui.Display.APP_TIMEOUT_MS) }
         } catch (e: Exception) {
@@ -346,6 +363,7 @@ class LauncherActivity : AppCompatActivity() {
         val now = Date(mdm.now())
         views.clock.text = DateFormat.getTimeFormat(this).format(now)
         views.date.text = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"), now)
+        if (swipeScreen.isShown) swipeScreen.show(mdm.state.value.policy?.student, mdm.now())
         val level = getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
         views.charge.isVisible = mdm.chargeReminder() != null
         val charging = isPluggedIn()
@@ -376,6 +394,9 @@ class LauncherActivity : AppCompatActivity() {
             }
             views.wallpaper.setImageBitmap(image)
             views.wallpaper.isVisible = image != null
+            views.swipe.swipeWallpaper.setImageBitmap(image)
+            views.swipe.swipeWallpaper.isVisible = image != null
+            views.swipe.swipeShade.isVisible = image != null
             views.wallpaperScrim.isVisible = image != null
             // Soft grey is hard to read on a picture
             views.date.setTextColor(getColor(if (image != null) R.color.ink else R.color.ink_soft))

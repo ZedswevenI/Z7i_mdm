@@ -29,6 +29,9 @@ class PinLock(private val context: Context, private val store: Store, private va
     /** Not during an exam: a screen that goes dark must not cover the student's answers. */
     fun isLocked(state: UiState) = state.deviceOwner && isRequired(state.policy) && state.decision.mode in LOCKABLE && store.unlockedFor != current(state.policy!!)
 
+    /** Whether the swipe screen may be shown: everyday use by a student, with or without a PIN. */
+    fun mayCover(state: UiState) = state.deviceOwner && state.policy?.student != null && state.policy.classroom.kiosk && state.decision.mode in LOCKABLE
+
     fun hasPin(p: Policy?) = p?.student != null && pin()?.startsWith(owner(p) + "|") == true
 
     fun lock() { store.unlockedFor = null }

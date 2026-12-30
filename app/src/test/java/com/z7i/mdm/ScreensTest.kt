@@ -137,7 +137,7 @@ abstract class Screens(private val sizes: Map<String, String>) {
 
     private fun done() = assertEquals(emptyList<String>(), problems)
 
-    @Test fun home() { state(Mode.CLASSROOM); draw("home", LauncherActivity::class.java); done() }
+    @Test fun home() { state(Mode.CLASSROOM, policy(student = Student("Venkata Raghunathan", "TT-2026-10425"))); draw("home-long", LauncherActivity::class.java); state(Mode.CLASSROOM); draw("home", LauncherActivity::class.java) { assertTrue(it.findViewById<TextView>(R.id.number).text.toString() == "E-1042") }; done() }
     @Test fun homeCharging() {
         // A computer charges so slowly that Android itself says it is not charging
         shadowOf(app.getSystemService(android.os.BatteryManager::class.java)).setIsCharging(false)
@@ -184,6 +184,14 @@ abstract class Screens(private val sizes: Map<String, String>) {
         val pin = Mdm.get(app).pin; val wait = java.util.concurrent.CountDownLatch(1)
         pin.create("2580", pinPolicy()) { wait.countDown() }; wait.await(); pin.lock()
         draw("pin-enter", LauncherActivity::class.java) { a -> repeat(2) { (a.findViewById<ViewGroup>(R.id.row1).getChildAt(it)).performClick() } }; done()
+    }
+    @Test fun swipe() {
+        state(Mode.CLASSROOM, pinPolicy()); Mdm.get(app).onScreenOff()
+        draw("swipe", LauncherActivity::class.java) {
+            assertTrue(it.findViewById<View>(R.id.swipe).isVisible)
+            assertEquals("Asha Raman", it.findViewById<TextView>(R.id.swipeName).text.toString())
+            assertTrue(it.findViewById<TextView>(R.id.swipeNumber).text.endsWith("E-1042"))
+        }; done()
     }
     @Test fun display() { state(Mode.CLASSROOM); com.z7i.mdm.ui.Display.setReading(app, true, 60); draw("display", com.z7i.mdm.ui.DisplayActivity::class.java); done() }
     @Test fun tablet() { state(Mode.CLASSROOM); draw("tablet", TabletActivity::class.java); done() }

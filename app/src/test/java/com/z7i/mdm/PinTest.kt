@@ -143,4 +143,47 @@ class PinTest {
         assertTrue(mdm.pin.isLocked(live.value))
         assertEquals(Intent(app, LauncherActivity::class.java).component, shadowOf(app).nextStartedActivity.component)
     }
+
+    private fun live(s: UiState): Mdm {
+        val mdm = Mdm.get(app)
+        listOf("worker", "network").forEach { f -> (Mdm::class.java.getDeclaredField(f).apply { isAccessible = true }.get(mdm) as java.util.concurrent.ExecutorService).shutdownNow(); Mdm::class.java.getDeclaredField(f).apply { isAccessible = true }.set(mdm, object : java.util.concurrent.ThreadPoolExecutor(0, 1, 1, TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue()) { override fun execute(r: Runnable) = Unit }) }
+        @Suppress("UNCHECKED_CAST") (Mdm::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(mdm) as MutableStateFlow<UiState>).value = s
+        return mdm
+    }
+    private fun drag(v: View, toY: Float) {
+        for ((action, y) in listOf(android.view.MotionEvent.ACTION_DOWN to 600f, android.view.MotionEvent.ACTION_MOVE to toY, android.view.MotionEvent.ACTION_UP to toY)) v.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 10, action, 300f, y, 0))
+        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+    }
+
+    @Test fun `swiping comes first and then the PIN`() {
+        val mdm = live(state()); mdm.onScreenOff()
+        val home = Robolectric.buildActivity(LauncherActivity::class.java).setup().get()
+        val swipe = home.findViewById<View>(R.id.swipe)
+        assertTrue(swipe.isShown && !home.findViewById<View>(R.id.pin).isShown && !home.findViewById<View>(R.id.tablet).isShown)
+        home.onBackPressedDispatcher.onBackPressed(); assertTrue("Back does not open it", swipe.isShown)
+        drag(swipe, 590f); assertTrue("a touch does not open it", swipe.isShown)
+        drag(swipe, 100f); assertFalse(swipe.isShown)
+        assertTrue("the PIN is still needed", home.findViewById<View>(R.id.pin).isShown && !home.findViewById<View>(R.id.tablet).isShown)
+    }
+
+    @Test fun `without a PIN swiping leads back to the open app`() {
+        val open = policy(on = false).let { it.copy(classroom = it.classroom.copy(packages = setOf("app.a"))) }
+        val mdm = live(state(open))
+        mdm.openApp = "app.a"; mdm.onScreenOff()
+        // Home comes to the front and the screen goes dark once more before anybody swipes
+        mdm.openApp = null; mdm.onScreenOff()
+        assertTrue(mdm.isCovered(mdm.state.value))
+        assertEquals("app.a", mdm.uncover())
+        assertFalse(mdm.isCovered(mdm.state.value))
+        mdm.onScreenOff(); assertNull(mdm.uncover())
+    }
+
+    @Test fun `the swipe screen never covers an exam or a tablet without a student`() {
+        for (s in listOf(state(mode = Mode.EXAM), state(mode = Mode.MAINTENANCE), state(policy(null)), state(policy(kiosk = false)))) {
+            val mdm = live(s); mdm.onScreenOff(); assertFalse(mdm.isCovered(mdm.state.value))
+        }
+        // An exam that begins behind the swipe screen removes it
+        val mdm = live(state()); mdm.onScreenOff()
+        assertTrue(mdm.isCovered(state())); assertFalse(mdm.isCovered(state(mode = Mode.EXAM)))
+    }
 }

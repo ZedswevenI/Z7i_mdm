@@ -25,6 +25,7 @@
         <item name="android:windowShowWallpaper">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:enforceNavigationBarContrast">false</item>
     </style>
     <style name="Theme.Mdm.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
@@ -40,6 +41,7 @@
     <style name="Text.Heading"><item name="android:textSize">17sp</item><item name="android:fontFamily">sans-serif-medium</item></style>
     <style name="Text.Body"><item name="android:textSize">16sp</item><item name="android:lineSpacingMultiplier">1.2</item></style>
     <style name="Text.Soft" parent="Text.Body"><item name="android:textColor">@color/ink_soft</item></style>
+    <style name="Text.Swipe"><item name="android:textColor">#FFFFFF</item><item name="android:textFontWeight">600</item></style>
     <style name="Text.Label"><item name="android:textSize">13sp</item><item name="android:textColor">@color/ink_soft</item></style>
 
     <style name="Button.Main" parent="Widget.Material3.Button"><item name="android:minHeight">56dp</item><item name="android:textSize">16sp</item><item name="cornerRadius">14dp</item><item name="android:paddingStart">28dp</item><item name="android:paddingEnd">28dp</item></style>

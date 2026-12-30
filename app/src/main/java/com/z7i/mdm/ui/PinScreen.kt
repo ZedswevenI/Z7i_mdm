@@ -67,6 +67,7 @@ class PinScreen(private val activity: AppCompatActivity, private val views: Acti
         val p = policy ?: return
         views.pinClock.text = DateFormat.getTimeFormat(activity).format(Date(mdm.now()))
         views.name.text = p.student?.name
+        views.number.text = p.student?.let { activity.getString(R.string.enrollment_number, it.enrollmentNumber) }
         val wait = mdm.pin.waitUntil() - mdm.now()
         val blocked = wait > 0 && !choosing
         views.help.text = when {
