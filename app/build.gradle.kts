@@ -43,8 +43,8 @@ android {
         // The school's Samsung tablets run Android 11 or newer
         minSdk = 30
         targetSdk = 34
-        versionCode = 20
-        versionName = "2.0"
+        versionCode = 21
+        versionName = "2.1"
         // Without encryption only to a computer the tablet is tested from
         manifestPlaceholders["cleartext"] = "false"
     }

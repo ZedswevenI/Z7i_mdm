@@ -27,6 +27,18 @@ class MainActivity : AppCompatActivity() {
         views.code.setOnEditorActionListener { _, _, _ -> submit(); true }
         views.wifi.setOnClickListener { startActivity(Intent(this, WifiConnectActivity::class.java)) }
         if (!mdm.enforcer.isDeviceOwner) views.body.setText(R.string.enroll_not_owner)
+        takeCode(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (::views.isInitialized) takeCode(intent)
+    }
+
+    /** From the script that sets tablets up by cable. The code is only worth something on a tablet that is already managed by this app. */
+    private fun takeCode(intent: Intent) {
+        val code = intent.getStringExtra("setup_code")?.filter(Char::isLetterOrDigit) ?: return
+        if (code.length == 12 && mdm.enforcer.isDeviceOwner) Store.get(this).pendingToken = code
     }
 
     override fun onResume() {

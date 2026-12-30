@@ -202,6 +202,18 @@ abstract class Screens(private val sizes: Map<String, String>) {
         (Mdm::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(mdm) as MutableStateFlow<UiState>).value = mdm.state.value.copy(enrolled = false)
         draw("enroll", MainActivity::class.java); done()
     }
+    @Test fun codeFromTheSetupScript() {
+        state(Mode.UNASSIGNED, null)
+        val mdm = Mdm.get(app)
+        @Suppress("UNCHECKED_CAST")
+        (Mdm::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(mdm) as MutableStateFlow<UiState>).value = mdm.state.value.copy(enrolled = false)
+        fun open(code: String) = Robolectric.buildActivity(MainActivity::class.java, Intent().putExtra("setup_code", code)).use { it.create() }
+        open("too-short"); assertNull(Store.get(app).pendingToken)
+        open("ABCD-EFGH-2345"); assertEquals("ABCDEFGH2345", Store.get(app).pendingToken)
+        Store.get(app).pendingToken = null
+        shadowOf(app.getSystemService(DevicePolicyManager::class.java)).setDeviceOwner(null)
+        open("ABCD-EFGH-2345"); assertNull("only on a managed tablet", Store.get(app).pendingToken)
+    }
     @Test fun wifi() {
         state(Mode.CLASSROOM)
         val wifi = shadowOf(app.getSystemService(android.net.wifi.WifiManager::class.java))
