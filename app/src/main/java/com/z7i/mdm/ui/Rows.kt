@@ -25,6 +25,7 @@ fun android.content.Context.controlLabel(key: String): String = when (key) {
     "web.allowlist" -> getString(R.string.control_web)
     "kiosk" -> getString(R.string.control_kiosk)
     "capture" -> getString(R.string.control_capture)
+    "holdhome" -> getString(R.string.control_assist)
     "camera" -> getString(R.string.control_camera)
     "statusbar" -> getString(R.string.control_statusbar)
     "keyguard" -> getString(R.string.control_keyguard)

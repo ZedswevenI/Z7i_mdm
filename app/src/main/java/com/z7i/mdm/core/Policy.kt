@@ -12,6 +12,7 @@ data class Schedule(val timeZone: String, val periods: List<Period>, val afterHo
 data class Classroom(
     val kiosk: Boolean,
     val packages: Set<String>,
+    /** What the policy says. Not used: students can never take a picture of the screen, see Rules. */
     val blockCapture: Boolean,
     val blockCamera: Boolean,
     val blockBluetooth: Boolean,

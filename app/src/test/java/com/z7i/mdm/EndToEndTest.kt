@@ -173,7 +173,7 @@ class EndToEndTest {
         assertTrue(restarted.finishFromApp(setOf("com.example.exam")))
         mode(restarted, Mode.CLASSROOM)
         assertTrue(open("com.example.learn") && !open("com.example.exam"))
-        assertFalse(dpm.getScreenCaptureDisabled(admin))
+        assertTrue("never for students", dpm.getScreenCaptureDisabled(admin))
         until("events") { true.takeIf { staff("state", "deviceId" to id).optString("events").let { e -> "EXAM_REFUSED" in e && "EXAM_STARTED" in e && "EXAM_COMPLETED" in e } } }
 
         // Staff codes work offline, guesses are stopped

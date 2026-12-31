@@ -31,8 +31,6 @@ class PinScreen(private val activity: AppCompatActivity, private val views: Acti
     val isShown get() = views.root.isVisible
 
     init {
-        // On a low screen the keys need the room
-        views.institute.root.isVisible = activity.resources.configuration.screenHeightDp >= 700
         // Nothing underneath can be touched
         views.root.isClickable = true
         for (key in keys) if (key.id != R.id.ok && key.id != R.id.erase) key.setOnClickListener { type((it as Button).text.toString()) }

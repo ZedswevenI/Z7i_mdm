@@ -45,6 +45,9 @@ object Display {
         })
     }
 
+    /** Our screen that the student or staff sees now. */
+    val activity: Activity? get() = visible.get()
+
     /** Our screens show the time, battery and Wi-Fi themselves. Twice would be confusing. Other apps keep the system's bar. */
     private fun hideSystemBar(a: Activity) = WindowCompat.getInsetsController(a.window, a.window.decorView).run {
         systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

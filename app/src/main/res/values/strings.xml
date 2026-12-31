@@ -158,8 +158,6 @@
     <string name="control_assist">Assistants reading the screen</string>
     <string name="control_printing">Printing</string>
     <string name="control_other">Setting: %1$s</string>
-    <string name="institute_short" translatable="false">Z7i</string>
-    <string name="institute_word" translatable="false">INSTITUTE</string>
     <string name="display_title">Display</string>
     <string name="theme_title">Appearance</string>
     <string name="theme_light">Light</string>

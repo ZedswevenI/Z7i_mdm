@@ -4,9 +4,6 @@
     <dimen name="icon_app">60dp</dimen>
     <dimen name="column">104dp</dimen>
     <dimen name="reading_width">312dp</dimen>
-    <dimen name="mark_large">120dp</dimen>
-    <dimen name="mark_small">20dp</dimen>
-    <dimen name="mark_gap">-14dp</dimen>
     <dimen name="swipe_clock">104sp</dimen>
     <dimen name="swipe_name">24sp</dimen>
     <dimen name="home_name">17sp</dimen>

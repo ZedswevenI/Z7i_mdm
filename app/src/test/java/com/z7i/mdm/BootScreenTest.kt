@@ -29,7 +29,7 @@ class BootScreenTest {
         storage(false)
         val screen = Robolectric.buildActivity(BootScreen::class.java).setup().get()
         pass(5000)
-        assertNotNull(screen.findViewById<View>(R.id.bootMark))
+        assertNotNull(screen.findViewById<View>(R.id.bootWait))
         assertNull("too early", shadowOf(screen).nextStartedActivity)
         assertFalse(screen.isFinishing)
         // Even when the message of Android is missed

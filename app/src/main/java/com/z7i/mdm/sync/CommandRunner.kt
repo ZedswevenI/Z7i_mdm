@@ -97,7 +97,18 @@ class CommandRunner private constructor(private val context: Context) {
 
     private fun screenshot(id: String) {
         val service = MdmAccessibilityService.instance ?: return answer(id, false, "The screenshot service is not switched on")
+        val enforcer = mdm.enforcer
+        enforcer.allowCapture(true)
+        // Also when Android never answers
+        val close = Runnable { mdm.reconcile() }
+        main.postDelayed(close, 5000)
+        // The windows on the screen need a moment to notice
+        main.postDelayed({ capture(id, service) { enforcer.allowCapture(false); main.removeCallbacks(close); mdm.reconcile() } }, 500)
+    }
+
+    private fun capture(id: String, service: MdmAccessibilityService, done: () -> Unit) {
         service.captureScreenshot { bitmap ->
+            done()
             if (bitmap == null) return@captureScreenshot answer(id, false, service.lastError)
             val image = ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 60, it) }.toByteArray()
             bitmap.recycle()

@@ -66,6 +66,7 @@ class Enforcer(private val context: Context, /** Leaves USB open for the compute
             check("statusbar", dpm.setStatusBarDisabled(admin, rules.kiosk), "Refused by the tablet")
         }
         control("windowbar") { windowBar(rules) }
+        control("holdhome") { ownFunctions(rules) }
         quickAnimations()
         control("keyguard") {
             val wanted = if (rules.kiosk) DevicePolicyManager.KEYGUARD_DISABLE_FEATURES_ALL else DevicePolicyManager.KEYGUARD_DISABLE_FEATURES_NONE
@@ -167,6 +168,9 @@ class Enforcer(private val context: Context, /** Leaves USB open for the compute
         return ControlResult("kiosk", if (ok) APPLIED else FAILED, if (ok) "" else "Kiosk list differs")
     }
 
+    /** Students can never take a picture of the screen. Staff can from the dashboard, for which it is opened for a moment. */
+    fun allowCapture(on: Boolean) { if (isDeviceOwner) runCatching { dpm.setScreenCaptureDisabled(admin, !on) } }
+
     /** Only for a tablet in the kiosk: otherwise the manufacturer's home screen should start as usual. */
     private fun bootScreen(on: Boolean) {
         val screen = ComponentName(context, com.z7i.mdm.ui.BootScreen::class.java)
@@ -225,6 +229,25 @@ class Enforcer(private val context: Context, /** Leaves USB open for the compute
         return ControlResult(key, if (!rules.kiosk || hidden()) APPLIED else FAILED, if (!rules.kiosk || hidden()) "" else "Not active after applying")
     }
 
+    /**
+     * What Samsung and Google start by themselves when a button is held or a finger is moved: "Circle to Search", an assistant, the
+     * edge panel, the camera. The apps behind them are blocked, but their hints would still come up, also over an exam.
+     */
+    private fun ownFunctions(rules: Rules): ControlResult {
+        val key = "holdhome"
+        if (!rules.kiosk) return ControlResult(key, APPLIED)
+        if (context.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            return ControlResult(key, UNSUPPORTED, "Only tablets set up by cable can switch it off")
+        // Android lets an app write most of these, but not read them. Writing the same value again changes nothing
+        val refused = OWN_FUNCTIONS.filterNot { (setting, off) -> runCatching { setting.write(context.contentResolver, off) }.getOrDefault(false) }.keys
+        return ControlResult(key, if (refused.isEmpty()) APPLIED else FAILED, refused.joinToString { it.name })
+    }
+
+    /** One of the tablet's hidden settings. */
+    class Hidden(val name: String, private val global: Boolean = false) {
+        fun write(c: android.content.ContentResolver, value: String?) = if (global) Settings.Global.putString(c, name, value) else Settings.Secure.putString(c, name, value)
+    }
+
     /** Set once per change, so a student may adjust them afterwards unless volume is locked. */
     private fun comfort(policy: Policy) {
         fun once(name: String, value: String?, action: () -> Unit) {
@@ -264,11 +287,13 @@ class Enforcer(private val context: Context, /** Leaves USB open for the compute
     /** Gives the tablet back completely. Only for an authorised release. */
     fun release() {
         apply(Decision(Mode.MAINTENANCE), null)
+        apps.giveBackAll()
         // Android chooses one of its own keyboards again
         runCatching { dpm.setSecureSetting(admin, Settings.Secure.DEFAULT_INPUT_METHOD, "") }
         (Rules.STUDENT + OPTIONAL).forEach { runCatching { dpm.clearUserRestriction(admin, it) } }
         dpm.clearPackagePersistentPreferredActivities(admin, context.packageName)
         bootScreen(false)
+        OWN_FUNCTIONS.keys.forEach { runCatching { it.write(context.contentResolver, null) } }
         dpm.setUninstallBlocked(admin, context.packageName, false)
         if (Build.VERSION.SDK_INT >= 30) {
             dpm.setUserControlDisabledPackages(admin, emptyList())
@@ -300,7 +325,17 @@ class Enforcer(private val context: Context, /** Leaves USB open for the compute
     companion object {
         private const val TAG = "Enforcer"
         const val WINDOW_BAR = "multi_window_menu_in_full_screen"
+        /** The names come from a Samsung tablet with Android 16. Other tablets do not know all of them, which does no harm. */
+        val OWN_FUNCTIONS: Map<Hidden, String> = mapOf(
+            // Holding Home or the navigation bar
+            Hidden("touch_and_hold_to_search") to "0", Hidden("search_all_entrypoints_enabled") to "0", Hidden("search_long_press_home_enabled") to "0",
+            Hidden("search_press_hold_nav_handle_enabled") to "0", Hidden("assist_long_press_home_enabled") to "0", Hidden("assist_touch_gesture_enabled") to "0",
+            Hidden("assist_gesture_enabled") to "0", Hidden("assistant") to "", Hidden("voice_interaction_service") to "",
+            // The panel at the edge, the power button pressed twice or five times, three and four fingers
+            Hidden("edge_enable") to "0", Hidden("emergency_gesture_enabled") to "0", Hidden("function_key_config_doublepress", true) to "0",
+            Hidden("three_finger_gesture", true) to "0", Hidden("four_finger_gesture", true) to "0"
+        )
         private const val DEBUGGING = android.os.UserManager.DISALLOW_DEBUGGING_FEATURES
-        private val OPTIONAL = setOf(android.os.UserManager.DISALLOW_ADJUST_VOLUME, "no_bluetooth", "no_content_capture", "no_content_suggestions", "no_printing", "no_system_error_dialogs", android.os.UserManager.DISALLOW_AUTOFILL)
+        private val OPTIONAL = setOf(android.os.UserManager.DISALLOW_ADJUST_VOLUME, "no_bluetooth", "no_content_capture", "no_content_suggestions", "no_printing", "no_system_error_dialogs", android.os.UserManager.DISALLOW_AUTOFILL, /* set by build 30 to 32: it would switch the mobile radio on again */ android.os.UserManager.DISALLOW_AIRPLANE_MODE)
     }
 }

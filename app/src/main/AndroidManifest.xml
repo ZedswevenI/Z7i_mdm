@@ -185,10 +185,16 @@
         <!-- Wi-Fi network picker -->
         <activity
             android:name=".ui.WifiConnectActivity"
-            android:exported="false"
+            android:exported="true"
             android:windowSoftInputMode="adjustPan"
             android:excludeFromRecents="true"
-            android:launchMode="singleTop" />
+            android:launchMode="singleTop">
+            <!-- The exam app opens it on top of the exam. It leads nowhere else, and Back returns to the exam -->
+            <intent-filter>
+                <action android:name="com.z7i.mdm.WIFI" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
 
         <activity

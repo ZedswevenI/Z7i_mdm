@@ -69,8 +69,10 @@ class EnforcerTest {
         assertTrue(active(UserManager.DISALLOW_USB_FILE_TRANSFER) && active(UserManager.DISALLOW_FACTORY_RESET) && active(UserManager.DISALLOW_ADJUST_VOLUME))
         assertFalse("development builds stay reachable", active(UserManager.DISALLOW_DEBUGGING_FEATURES))
         assertFalse("students may use any Wi-Fi", active(UserManager.DISALLOW_CONFIG_WIFI))
-        // A SIM card gives internet and nothing else
-        assertTrue(active(UserManager.DISALLOW_OUTGOING_CALLS) && active(UserManager.DISALLOW_SMS) && active(UserManager.DISALLOW_AIRPLANE_MODE))
+        assertTrue(active(UserManager.DISALLOW_OUTGOING_CALLS) && active(UserManager.DISALLOW_SMS))
+        // Older builds had set it. It would switch the mobile radio on again
+        dpm.addUserRestriction(admin, UserManager.DISALLOW_AIRPLANE_MODE); apply(Mode.CLASSROOM)
+        assertFalse(active(UserManager.DISALLOW_AIRPLANE_MODE))
         assertFalse(active(UserManager.DISALLOW_CONFIG_MOBILE_NETWORKS) || active(UserManager.DISALLOW_DATA_ROAMING))
     }
 
@@ -86,7 +88,8 @@ class EnforcerTest {
 
         assertEquals(emptyList<String>(), failures(apply(Mode.CLASSROOM)))
         assertEquals(everything.toSet() - "app.learn", blocked())
-        assertFalse(dpm.getScreenCaptureDisabled(admin) || dpm.getCameraDisabled(admin) || active("no_bluetooth"))
+        assertTrue("never a picture of the screen", dpm.getScreenCaptureDisabled(admin))
+        assertFalse(dpm.getCameraDisabled(admin) || active("no_bluetooth"))
     }
 
     @Test fun `browsers stay blocked even when a policy names them`() {
@@ -163,6 +166,16 @@ class EnforcerTest {
         assertFalse(enforcer.apps.isUnexpected("com.new.game"))
     }
 
+    @Test fun `staff do not end up on the manufacturer's home screen`() {
+        val home = "com.sec.android.app.launcher"
+        install(home)
+        shadowOf(app.packageManager).addIntentFilterForActivity(ComponentName(home, "$home.Main"), IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_HOME); addCategory(Intent.CATEGORY_DEFAULT) })
+        apply(Mode.CLASSROOM); assertTrue(dpm.isApplicationHidden(admin, home))
+        apply(Mode.MAINTENANCE); assertTrue("stays closed", dpm.isApplicationHidden(admin, home))
+        assertFalse("the settings are open", dpm.isPackageSuspended(admin, "com.android.settings"))
+        Enforcer(app).release(); assertFalse("given back with the tablet", dpm.isPackageSuspended(admin, home) || dpm.isApplicationHidden(admin, home))
+    }
+
     @Test fun `lock blocks everything and maintenance gives staff access but keeps the tablet managed`() {
         apply(Mode.LOCKED)
         assertEquals(everything.toSet(), blocked())
@@ -221,6 +234,20 @@ class EnforcerTest {
         assertTrue(active(UserManager.DISALLOW_FACTORY_RESET) && active(UserManager.DISALLOW_USB_FILE_TRANSFER))
         assertEquals(emptySet<String>(), blocked())
         assertEquals(0, dpm.getLockTaskPackages(admin).size)
+    }
+
+    @Test fun `holding Home starts no search, if the setup by cable allowed it`() {
+        val secure = app.contentResolver
+        fun result() = Enforcer(app).apply(Decision(Mode.CLASSROOM), policy()).first { it.key == "holdhome" }
+        android.provider.Settings.Secure.putString(secure, "search_all_entrypoints_enabled", "1")
+        android.provider.Settings.Secure.putString(secure, "assistant", "com.google.android.googlequicksearchbox/x")
+        shadowOf(app).denyPermissions(android.Manifest.permission.WRITE_SECURE_SETTINGS)
+        assertEquals(ControlResult.Status.UNSUPPORTED, result().status)
+        shadowOf(app).grantPermissions(android.Manifest.permission.WRITE_SECURE_SETTINGS)
+        assertEquals(ControlResult.Status.APPLIED, result().status)
+        assertEquals("0", android.provider.Settings.Secure.getString(secure, "search_all_entrypoints_enabled"))
+        assertEquals("", android.provider.Settings.Secure.getString(secure, "assistant").orEmpty())
+        assertEquals("0", android.provider.Settings.Global.getString(secure, "function_key_config_doublepress"))
     }
 
     @Test fun `Samsung's window bar is switched off, if the setup by cable allowed it`() {

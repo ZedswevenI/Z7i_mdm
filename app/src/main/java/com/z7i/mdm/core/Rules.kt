@@ -70,10 +70,9 @@ data class Rules(
             NO_BLUETOOTH_SHARING,
             NO_WIFI_DIRECT,
             NO_ASSIST_CONTENT,
-            // A SIM card is for the internet only, when the Wi-Fi fails. Emergency calls stay possible
+            // SIM cards are not used. The setup by cable also switches the mobile radio off
             UserManager.DISALLOW_OUTGOING_CALLS,
             UserManager.DISALLOW_SMS,
-            UserManager.DISALLOW_AIRPLANE_MODE,
             // The box "app keeps stopping" has a button that leads to the settings
             NO_ERROR_DIALOGS
         )
@@ -94,7 +93,7 @@ data class Rules(
             fun bluetooth(block: Boolean) = if (block) setOf(NO_BLUETOOTH) else emptySet()
             return when (decision.mode) {
                 Mode.MAINTENANCE -> Rules(decision.mode, false, emptySet(), false, false, PERMANENT, CLASS_FEATURES)
-                Mode.UNASSIGNED -> rules(true, emptySet(), capture = false, camera = false)
+                Mode.UNASSIGNED -> rules(true, emptySet(), capture = true, camera = false)
                 Mode.LOCKED -> rules(true, emptySet(), capture = true, camera = true)
                 Mode.EXAM_READY -> rules(true, emptySet(), capture = true, camera = exam!!.blockCamera, more = EXAM + bluetooth(exam.blockBluetooth))
                 Mode.EXAM -> rules(
@@ -104,7 +103,7 @@ data class Rules(
                 )
                 Mode.CLASSROOM, Mode.AFTER_HOURS -> {
                     val extra = if (decision.mode == Mode.AFTER_HOURS) room!!.schedule!!.afterHoursPackages else emptySet()
-                    rules(room!!.kiosk, room.packages + extra, room.blockCapture, room.blockCamera, volume() + bluetooth(room.blockBluetooth))
+                    rules(room!!.kiosk, room.packages + extra, capture = true, room.blockCamera, volume() + bluetooth(room.blockBluetooth))
                 }
             }
         }

@@ -223,7 +223,7 @@ class Mdm private constructor(private val context: Context) {
         }
         if (before.mode == Mode.MAINTENANCE) event("MAINTENANCE_ENDED")
         // The screen has to match the new rules at once
-        if (after.mode != Mode.EXAM) main.post { showHome() }
+        if (after.mode != Mode.EXAM) main.post { insistOnHome(6) }
         sync()
     }
 
@@ -249,6 +249,19 @@ class Mdm private constructor(private val context: Context) {
         if (pin.isLocked(state.value)) interrupted = null else if (!covered) interrupted = openApp
         covered = true
         showHome()
+    }
+
+    /** While the kiosk ends or changes, Android refuses to open anything for a moment. Then the manufacturer's home screen would stay. */
+    private fun insistOnHome(tries: Int) {
+        showHome()
+        if (tries > 0) main.postDelayed({ if (com.z7i.mdm.ui.Display.activity == null) insistOnHome(tries - 1) }, 400)
+    }
+
+    /** Our own screen has to let go first. If Android ended the kiosk for us, it would throw our home screen away. */
+    private fun leaveKiosk() {
+        val done = java.util.concurrent.CountDownLatch(1)
+        main.post { runCatching { com.z7i.mdm.ui.Display.activity?.stopLockTask() }; done.countDown() }
+        done.await(2, java.util.concurrent.TimeUnit.SECONDS)
     }
 
     fun showHome() = runCatching { context.startActivity(Intent(context, LauncherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -373,6 +386,7 @@ class Mdm private constructor(private val context: Context) {
                     else -> {
                         store.maintenance = boot() to android.os.SystemClock.elapsedRealtime() + MAINTENANCE_MS
                         event("MAINTENANCE_STARTED")
+                        leaveKiosk()
                     }
                 }
                 guarded { applyNow() }

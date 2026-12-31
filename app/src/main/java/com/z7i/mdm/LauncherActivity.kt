@@ -21,9 +21,7 @@ import android.util.Log
 import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -79,12 +77,8 @@ class LauncherActivity : AppCompatActivity() {
         mdm = Mdm.get(this)
         views = ActivityLauncherBinding.inflate(layoutInflater)
         setContentView(views.root)
-        // The wallpaper reaches behind the system's buttons; the institute's name stays above them
+        // The wallpaper reaches behind the system's buttons
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        for (mark in listOf(views.mark.root, views.pin.institute.root, views.swipe.swipeMark.root)) ViewCompat.setOnApplyWindowInsetsListener(mark) { v, insets ->
-            v.translationY = -insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom.toFloat()
-            insets
-        }
         preparing = savedInstanceState?.getString("preparing")
         pinScreen = PinScreen(this, views.pin, mdm) { mdm.onHome(); show(mdm.state.value) }
         swipeScreen = SwipeScreen(views.swipe) {
@@ -163,9 +157,15 @@ class LauncherActivity : AppCompatActivity() {
     private fun matchKiosk() {
         if (isFinishing || !resumed) return
         val wanted = getSystemService(DevicePolicyManager::class.java).isLockTaskPermitted(packageName)
-        val active = getSystemService(ActivityManager::class.java).lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+        val state = getSystemService(ActivityManager::class.java).lockTaskModeState
         try {
-            if (wanted && !active) startLockTask() else if (!wanted && active) stopLockTask()
+            // An app that was only "pinned" can be left by holding two buttons. The kiosk cannot
+            if (state == ActivityManager.LOCK_TASK_MODE_PINNED) {
+                mdm.event("MDM_TAMPER_ATTEMPT", "reason" to "only_pinned")
+                stopLockTask()
+                if (wanted) views.root.postDelayed(::matchKiosk, 300)
+            } else if (wanted && state == ActivityManager.LOCK_TASK_MODE_NONE) startLockTask()
+            else if (!wanted && state != ActivityManager.LOCK_TASK_MODE_NONE) stopLockTask()
         } catch (e: IllegalArgumentException) {
             Log.w(TAG, "Kiosk not changed yet: not in the foreground")
         }

@@ -22,14 +22,15 @@ class AppControl(private val context: Context, private val dpm: DevicePolicyMana
     @Suppress("DEPRECATION")
     fun apply(rules: Rules): ControlResult {
         val browsers = if (rules.mode == com.z7i.mdm.core.Mode.MAINTENANCE) emptySet() else browsers()
-        fun toBlock() = if (rules.kiosk) (openable() + (ASSISTANTS + EXTRAS + STORES + SHORTCUTS).filter(::isPresent)) - rules.allowed - helpers(rules) - protected() + browsers else if (rules.mode == com.z7i.mdm.core.Mode.MAINTENANCE) emptySet() else STORES.filter(::isPresent).toSet() + browsers
+        fun toBlock() = if (rules.kiosk) (openable() + otherHomes() + (ASSISTANTS + EXTRAS + STORES + SHORTCUTS).filter(::isPresent)) - rules.allowed - helpers(rules) - protected() + browsers else if (rules.mode == com.z7i.mdm.core.Mode.MAINTENANCE) otherHomes() else STORES.filter(::isPresent).toSet() + browsers
         var wanted = toBlock()
         val before = store.blockedApps
 
         // 1. Give back what is allowed now, before anything is taken away
         val release = (before + rules.allowed).filter { it !in wanted && isPresent(it) }
-        suspend(release, false)
+        // Visible first: Android does not find a hidden app, and would leave it suspended
         release.forEach { hide(it, false) }
+        suspend(release, false)
 
         // 2. The lock task list in one step: apps that stay allowed are never dropped, so they keep running
         if (rules.kiosk) dpm.setLockTaskPackages(admin, kioskList(rules).toTypedArray())
@@ -49,6 +50,8 @@ class AppControl(private val context: Context, private val dpm: DevicePolicyMana
         val stillOpen = missed.filterNot { cannotOpen(it) || it in open }
         // Suspending would leave their button on the screen
         EXTRAS.filter { it in wanted }.forEach { hide(it, true) }
+        // Android never suspends the manufacturer's home screen. With swipes instead of buttons, the way home is a part of it
+        if (hasButtons()) otherHomes().filter { it in wanted }.forEach { hide(it, true) }
 
         val stillAllowed = (rules.allowed - browsers).filter { isPresent(it) && isBlocked(it) }
         if (!rules.kiosk) dpm.setLockTaskPackages(admin, emptyArray())
@@ -60,6 +63,23 @@ class AppControl(private val context: Context, private val dpm: DevicePolicyMana
             else -> ControlResult(KEY, APPLIED)
         }
     }
+
+    /** 0 for three buttons, 2 for swiping. The setting itself cannot be read by an app, but what follows from it can. */
+    @android.annotation.SuppressLint("DiscouragedApi")
+    private fun hasButtons() = android.content.res.Resources.getSystem().run { getIdentifier("config_navBarInteractionMode", "integer", "android").let { it != 0 && getInteger(it) == 0 } }
+
+    /** The MDM gives the tablet back: nothing stays blocked, also not the manufacturer's home screen. */
+    fun giveBackAll() {
+        val all = (store.blockedApps + otherHomes()).filter(::isPresent)
+        all.forEach { hide(it, false) }
+        suspend(all, false)
+        store.blockedApps = emptySet()
+    }
+
+    /** Staff get our page with the way to the settings. Behind the manufacturer's home screen the tablet would look open and forgotten. */
+    @Suppress("DEPRECATION")
+    private fun otherHomes(): Set<String> = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_ALL or PackageManager.MATCH_UNINSTALLED_PACKAGES)
+        .map { it.activityInfo.packageName }.toSet() - context.packageName - "com.android.settings" - "android"
 
     fun kioskList(rules: Rules): Set<String> = rules.allowed - browsers() + helpers(rules) + context.packageName
 
