@@ -88,9 +88,15 @@ class EndToEndTest {
         mdm.enroll("WRONGCODE123") { problem = it }
         until("refusal") { problem.takeIf { it != "waiting" } }
         assertFalse(store.isEnrolled)
-        problem = "waiting"
-        mdm.enroll(System.getProperty("mdm.e2e.code")!!) { problem = it }
-        until("enrolment") { true.takeIf { problem == null } }
+        // As the setup by cable does it: the code comes first, control a moment later, and nobody touches the tablet
+        shadowOf(dpm).setDeviceOwner(null)
+        val screen = Robolectric.buildActivity(MainActivity::class.java, Intent().putExtra("setup_code", System.getProperty("mdm.e2e.code")!!)).setup()
+        repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); Thread.sleep(10) }
+        assertFalse("never without control", store.isEnrolled)
+        assertNotNull(store.pendingToken)
+        shadowOf(dpm).setDeviceOwner(admin)
+        until("enrolment") { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); true.takeIf { store.isEnrolled && screen.get().isFinishing } }
+        assertNull("used up", store.pendingToken)
         val service = Robolectric.buildService(MdmWebSocketService::class.java).create().startCommand(0, 0)
         until("connection") { true.takeIf { mdm.state.value.online } }
 

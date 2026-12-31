@@ -35,16 +35,39 @@ class MainActivity : AppCompatActivity() {
         if (::views.isInitialized) takeCode(intent)
     }
 
-    /** From the script that sets tablets up by cable. The code is only worth something on a tablet that is already managed by this app. */
+    /**
+     * From the script that sets tablets up by cable. It comes before the app gets control, because Android closes the cable
+     * connection at that moment. It is kept and only used once this app manages the tablet.
+     */
     private fun takeCode(intent: Intent) {
         val code = intent.getStringExtra("setup_code")?.filter(Char::isLetterOrDigit) ?: return
-        if (code.length == 12 && mdm.enforcer.isDeviceOwner) Store.get(this).pendingToken = code
+        if (code.length == 12) Store.get(this).pendingToken = code
+    }
+
+    private val joinLater = Runnable { join() }
+
+    /** Uses a waiting code as soon as this app has control and the internet is there. Nobody has to touch the tablet. */
+    private fun join() {
+        views.root.removeCallbacks(joinLater)
+        val code = Store.get(this).pendingToken ?: return
+        if (mdm.enforcer.isDeviceOwner) {
+            mdm.enforcer.grantOwnPermissions()
+            enroll(code)
+        } else {
+            busy(true)
+            views.root.postDelayed(joinLater, 500)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (::views.isInitialized) views.root.removeCallbacks(joinLater)
     }
 
     override fun onResume() {
         super.onResume()
         if (!::views.isInitialized) return
-        Store.get(this).pendingToken?.let { enroll(it) }
+        join()
     }
 
     private fun submit() {
@@ -64,7 +87,11 @@ class MainActivity : AppCompatActivity() {
             if (isDestroyed) return@enroll
             when {
                 problem == null -> { MdmWebSocketService.start(this); goHome() }
-                problem.isEmpty() -> { busy(false); views.body.setText(R.string.enroll_offline) }
+                problem.isEmpty() -> {
+                    busy(false)
+                    views.body.setText(R.string.enroll_offline)
+                    if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) views.root.postDelayed(joinLater, 10_000)
+                }
                 else -> { busy(false); views.codeField.error = problem }
             }
         }

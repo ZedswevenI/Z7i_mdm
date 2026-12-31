@@ -260,7 +260,16 @@ abstract class Screens(private val sizes: Map<String, String>) {
         open("ABCD-EFGH-2345"); assertEquals("ABCDEFGH2345", Store.get(app).pendingToken)
         Store.get(app).pendingToken = null
         shadowOf(app.getSystemService(DevicePolicyManager::class.java)).setDeviceOwner(null)
-        open("ABCD-EFGH-2345"); assertNull("only on a managed tablet", Store.get(app).pendingToken)
+        open("ABCD-EFGH-2345"); assertEquals("kept until the tablet is managed", "ABCDEFGH2345", Store.get(app).pendingToken)
+        // Android tells us that we have control now: our screen opens by itself, but only with a code and before joining
+        app.getSharedPreferences("mdm_state", 0).edit().remove("device_id").commit(); assertFalse(Store.get(app).isEnrolled)
+        val changed = Intent(DevicePolicyManager.ACTION_DEVICE_OWNER_CHANGED)
+        val shadow = shadowOf(app); while (shadow.nextStartedActivity != null) Unit
+        com.z7i.mdm.admin.MdmDeviceAdminReceiver().onReceive(app, changed); assertNull("not ours yet", shadow.nextStartedActivity)
+        shadowOf(app.getSystemService(DevicePolicyManager::class.java)).setDeviceOwner(android.content.ComponentName(app, com.z7i.mdm.admin.MdmDeviceAdminReceiver::class.java))
+        com.z7i.mdm.admin.MdmDeviceAdminReceiver().onReceive(app, changed); assertEquals(MainActivity::class.java.name, shadow.nextStartedActivity?.component?.className)
+        Store.get(app).pendingToken = null
+        com.z7i.mdm.admin.MdmDeviceAdminReceiver().onReceive(app, changed); assertNull(shadow.nextStartedActivity)
     }
     @Test fun wifi() {
         state(Mode.CLASSROOM)
