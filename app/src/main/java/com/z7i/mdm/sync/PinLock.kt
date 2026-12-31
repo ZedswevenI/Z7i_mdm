@@ -38,11 +38,6 @@ class PinLock(private val context: Context, private val store: Store, private va
 
     fun waitUntil() = store.pinBlockedUntil
 
-    /** Why this PIN cannot be used, or null. */
-    fun isTooSimple(pin: String, p: Policy?): Boolean =
-        pin.toSet().size == 1 || pin.zipWithNext().all { (a, b) -> b - a == 1 } || pin.zipWithNext().all { (a, b) -> a - b == 1 } ||
-            p?.student?.enrollmentNumber?.filter(Char::isDigit)?.endsWith(pin) == true
-
     fun create(pin: String, p: Policy, done: () -> Unit) = worker.execute {
         val salt = ByteArray(16).also(SecureRandom()::nextBytes)
         remember("${owner(p)}|${encode(salt)}|${encode(hash(pin, salt))}")
@@ -91,6 +86,7 @@ class PinLock(private val context: Context, private val store: Store, private va
 
     companion object {
         const val MIN = 4
+        /** Only for PINs from before 31 December 2026. New ones have four digits, and any four are accepted: the school wants it easy. */
         const val MAX = 6
         private const val FREE_TRIES = 5
         private const val MAX_WAIT = 30 * 60_000L

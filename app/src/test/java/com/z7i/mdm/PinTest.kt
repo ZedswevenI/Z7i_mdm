@@ -100,8 +100,6 @@ class PinTest {
         assertFalse("no student", lock.isLocked(state(policy(null))))
         assertFalse("switched off by the school", lock.isLocked(state(policy(on = false))))
         assertFalse("no kiosk", lock.isLocked(state(policy(kiosk = false))))
-        for (easy in listOf("0000", "1234", "9876", "2580")) assertTrue(easy, lock.isTooSimple(easy, policy()))
-        assertFalse(lock.isTooSimple("4917", policy()))
     }
 
     @Test fun `the PIN is not stored in readable form`() {
@@ -129,9 +127,10 @@ class PinTest {
         }
         screen.onBackPressedDispatcher.onBackPressed()
         assertFalse("Back does not leave", screen.isFinishing || !cover.isShown)
-        press("1234"); press("4917"); press("4916")
-        assertFalse(mdm.pin.hasPin(live.value.policy))
-        press("4917"); press("4917")
+        press("4917"); press("4916")
+        assertFalse("two different ones", mdm.pin.hasPin(live.value.policy))
+        // Easy ones are welcome, and a fifth digit does not count
+        press("12345"); press("1234")
         val end = System.currentTimeMillis() + 10_000
         while (cover.isShown && System.currentTimeMillis() < end) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle() }
         assertFalse(cover.isShown)

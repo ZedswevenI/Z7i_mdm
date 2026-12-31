@@ -169,9 +169,8 @@
     <string name="swipe_open">Swipe up to open</string>
     <string name="enrollment_number">Enrolment No. %1$s</string>
     <string name="pin_enter">Enter your PIN</string>
-    <string name="pin_choose">Choose a PIN with 4 to 6 digits. Only you should know it.</string>
+    <string name="pin_choose">Choose a PIN with 4 digits</string>
     <string name="pin_repeat">Enter the same PIN again</string>
-    <string name="pin_simple">Too easy to guess. Choose another PIN.</string>
     <string name="pin_different">The two PINs were different. Start again.</string>
     <string name="pin_wrong">Wrong PIN</string>
     <string name="pin_wait">Too many tries. Wait %1$d:%2$02d</string>

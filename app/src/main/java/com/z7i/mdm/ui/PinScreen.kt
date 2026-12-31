@@ -84,7 +84,7 @@ class PinScreen(private val activity: AppCompatActivity, private val views: Acti
     }
 
     private fun type(digit: String) {
-        if (typed.length < PinLock.MAX) typed += digit
+        if (typed.length < if (choosing) PinLock.MIN else PinLock.MAX) typed += digit
         views.problem.isInvisible = true
         show()
     }
@@ -106,7 +106,6 @@ class PinScreen(private val activity: AppCompatActivity, private val views: Acti
         if (busy || pin.length < PinLock.MIN) return
         if (choosing) {
             if (chosen == null) {
-                if (mdm.pin.isTooSimple(pin, p)) return startAgain(R.string.pin_simple)
                 chosen = pin
                 typed = ""
                 return show()
