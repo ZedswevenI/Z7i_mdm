@@ -20,7 +20,7 @@ import java.util.Base64
  * Installs exactly the files staff have checked on the server. The file's SHA-256 comes in the signed policy,
  * so a changed or swapped download is never installed, whatever address it came from.
  */
-class AppInstallerManager(private val context: Context, private val http: OkHttpClient) {
+class AppInstallerManager(private val context: Context, private val http: OkHttpClient, private val pauseMs: Long = 3000) {
     private val pm = context.packageManager
     private val store = Store.get(context)
     private val folder = File(context.cacheDir, "apps").apply { mkdirs() }
@@ -39,27 +39,43 @@ class AppInstallerManager(private val context: Context, private val http: OkHttp
 
     fun needsInstall(r: Release): Boolean = installedSha(r.packageName) != r.sha256 && !waiting(r)
 
+    /** Named after its content, so that the first half of one version is never continued with another. */
+    private fun fileOf(r: Release) = File(folder, "${r.packageName}-${r.sha256.take(16)}.apk")
+
+    /** Unfinished downloads of these stay, everything else goes. */
+    fun keepOnly(releases: List<Release>) {
+        val keep = releases.map(::fileOf).toSet()
+        folder.listFiles().orEmpty().filter { it !in keep }.forEach { it.delete() }
+    }
+
     /** Downloads, checks and hands the file to Android. Returns what went wrong, or null. The result arrives in [InstallResultReceiver]. */
     fun install(r: Release, stillAllowed: () -> Boolean): String? {
-        val file = File(folder, "${r.packageName}.apk")
+        val file = fileOf(r)
         val problem = try {
-            download(r.url, file)
+            if (!download(r.url, file, stillAllowed)) return POSTPONED
             when {
                 file.inputStream().use(::sha256) != r.sha256 -> "The file is not the one staff checked"
                 archivePackage(file) != r.packageName -> "The file contains a different app"
                 // The download can take minutes, and an exam may have begun
-                !stillAllowed() -> POSTPONED
-                else -> { commit(r, file); null }
+                !stillAllowed() -> return POSTPONED
+                else -> { giveTime(r); commit(r, file); null }
             }
         } catch (e: IOException) {
-            "Download failed"
+            // What has arrived stays, and the rest is fetched soon
+            store.setApplied("fail_${r.packageName}", "${r.sha256}|0|${System.currentTimeMillis() + SOON_MS}")
+            return NO_DOWNLOAD
         } catch (e: Exception) {
             "Installation failed: ${e.javaClass.simpleName}"
-        } finally {
-            file.delete()
         }
-        if (problem != null && problem != POSTPONED) failed(r.packageName, r.sha256)
+        file.delete()
+        if (problem != null) failed(r.packageName, r.sha256)
         return problem
+    }
+
+    /** Android needs a moment to install. The next check must not download the same file again meanwhile. */
+    private fun giveTime(r: Release) {
+        val count = store.applied("fail_${r.packageName}")?.split('|')?.takeIf { it[0] == r.sha256 }?.get(1) ?: "0"
+        store.setApplied("fail_${r.packageName}", "${r.sha256}|$count|${System.currentTimeMillis() + SOON_MS}")
     }
 
     /** Waits longer after each failure, so a broken file does not use up data and battery. */
@@ -74,13 +90,32 @@ class AppInstallerManager(private val context: Context, private val http: OkHttp
     private fun waiting(r: Release): Boolean =
         store.applied("fail_${r.packageName}")?.split('|')?.let { it[0] == r.sha256 && System.currentTimeMillis() < it[2].toLong() } ?: false
 
-    private fun download(url: String, file: File) {
+    /**
+     * Goes on where it was interrupted: in a room full of new tablets the Wi-Fi drops often, and starting again would never end.
+     * Gives up after some tries that brought nothing. False when an exam has begun.
+     */
+    private fun download(url: String, file: File, stillAllowed: () -> Boolean): Boolean {
         require(url.startsWith("https://")) { "Not https" }
-        http.newCall(Request.Builder().url(url).build()).execute().use { response ->
-            val body = response.body
-            if (!response.isSuccessful || body == null) throw IOException("HTTP ${response.code}")
-            if (body.contentLength() > folder.usableSpace / 2) throw IOException("Not enough storage")
-            file.outputStream().use { body.byteStream().copyTo(it) }
+        var inVain = 0
+        while (true) {
+            if (!stillAllowed()) return false
+            val have = file.length()
+            try {
+                val request = Request.Builder().url(url).apply { if (have > 0) header("Range", "bytes=$have-") }.build()
+                http.newCall(request).execute().use { response ->
+                    // Already complete, or the file on the server is another one now. The check of its content decides
+                    if (response.code == 416) return true
+                    val body = response.body
+                    if (!response.isSuccessful || body == null) throw IOException("HTTP ${response.code}")
+                    if (body.contentLength() > folder.usableSpace / 2) throw IOException("Not enough storage")
+                    java.io.FileOutputStream(file, response.code == 206).use { body.byteStream().copyTo(it) }
+                }
+                return true
+            } catch (e: IOException) {
+                inVain = if (file.length() > have) 0 else inVain + 1
+                if (inVain >= TRIES) throw e
+                Thread.sleep(pauseMs * (inVain + 1))
+            }
         }
     }
 
@@ -121,6 +156,9 @@ class AppInstallerManager(private val context: Context, private val http: OkHttp
 
     companion object {
         const val POSTPONED = "postponed"
+        const val NO_DOWNLOAD = "Download failed"
+        const val SOON_MS = 60_000L
+        private const val TRIES = 5
         const val EXTRA_PACKAGE = "mdm_package"
         const val EXTRA_SHA = "mdm_sha"
     }

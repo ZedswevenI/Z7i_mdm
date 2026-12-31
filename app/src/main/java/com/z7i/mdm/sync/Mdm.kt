@@ -68,6 +68,8 @@ class Mdm private constructor(private val context: Context) {
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "mdm-worker") }
     /** Separate, so a slow network never delays the start or end of an exam. */
     private val network = Executors.newSingleThreadExecutor { Thread(it, "mdm-network") }
+    /** Separate too: on a bad connection an app takes many minutes, and a lock or the end of an exam must not wait for it. */
+    private val downloads = Executors.newSingleThreadExecutor { Thread(it, "mdm-downloads") }
     /** For what a student is waiting for. It must not stand in line behind the download of an app. */
     private val questions = Executors.newSingleThreadExecutor { Thread(it, "mdm-questions") }
     private val main = Handler(Looper.getMainLooper())
@@ -78,6 +80,7 @@ class Mdm private constructor(private val context: Context) {
     private val installer = AppInstallerManager(context, client.http.newBuilder().pingInterval(0, java.util.concurrent.TimeUnit.SECONDS).build())
     val pin = PinLock(context, store, clock::now) { event(it) }
     private val syncQueued = AtomicBoolean()
+    private val installQueued = AtomicBoolean()
 
     private val _state = MutableStateFlow(UiState(store.isEnrolled, enforcer.isDeviceOwner, store.policy, decide(), store.controls, lastSyncAt = store.lastSyncAt, message = store.message))
     val state: StateFlow<UiState> = _state
@@ -469,8 +472,8 @@ class Mdm private constructor(private val context: Context) {
                 _state.update { it.copy(lastSyncAt = store.lastSyncAt) }
                 // A picture that cannot be fetched must not keep the apps away
                 try { wallpaper() } catch (e: Exception) { Log.w(TAG, "Wallpaper not fetched: ${e.message ?: e.javaClass.simpleName}") }
-                install()
                 worker.execute { guarded { refreshApps() } }
+                installSoon()
             } catch (e: IOException) {
                 Log.i(TAG, "Sync postponed: no connection")
             } catch (e: ServerRefused) {
@@ -483,11 +486,25 @@ class Mdm private constructor(private val context: Context) {
         }
     }
 
+    private val syncAgain = Runnable { sync() }
+    private var noDownloadAt = -CHECK_AGAIN_MS
+
+    /** After every fetched policy. Several requests become one. */
+    private fun installSoon() {
+        if (!installQueued.compareAndSet(false, true)) return
+        downloads.execute {
+            installQueued.set(false)
+            try { install() } catch (e: Exception) { Log.e(TAG, "Installing failed: ${e.javaClass.simpleName}") }
+            worker.execute { guarded { refreshApps() } }
+        }
+    }
+
     private fun install() {
         // What is installed by now, or no longer wanted, is not a problem any more
         val open = store.policy?.releases.orEmpty().filter { installer.installedSha(it.packageName) != it.sha256 }.map { it.packageName }.toSet()
         _state.update { it.copy(installs = it.installs.filterKeys(open::contains)) }
         if (!enforcer.isDeviceOwner) return
+        installer.keepOnly(store.policy?.releases.orEmpty())
         for (r in store.policy?.releases.orEmpty().sortedBy { it.packageName == context.packageName }) {
             // Nothing changes during an exam
             if (decide().mode == Mode.EXAM) return
@@ -495,8 +512,17 @@ class Mdm private constructor(private val context: Context) {
             if (com.z7i.mdm.BuildConfig.DEBUG && r.packageName == context.packageName) continue
             if (!installer.needsInstall(r)) continue
             _state.update { it.copy(installs = it.installs + (r.packageName to null)) }
-            val problem = installer.install(r) { decide().mode != Mode.EXAM }
+            // The rules can change while it downloads
+            val problem = installer.install(r) { decide().mode != Mode.EXAM && r in store.policy?.releases.orEmpty() }
             if (problem == AppInstallerManager.POSTPONED) { _state.update { it.copy(installs = it.installs - r.packageName) }; return }
+            if (problem == AppInstallerManager.NO_DOWNLOAD) {
+                // Not only at the next regular check in a quarter of an hour. Staff hear about it once in a while, not every minute
+                main.removeCallbacks(syncAgain)
+                main.postDelayed(syncAgain, AppInstallerManager.SOON_MS + 5_000)
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - noDownloadAt < CHECK_AGAIN_MS) { _state.update { it.copy(installs = it.installs + (r.packageName to problem)) }; continue }
+                noDownloadAt = now
+            }
             problem?.let { installFailed(r.packageName, it) }
         }
     }
