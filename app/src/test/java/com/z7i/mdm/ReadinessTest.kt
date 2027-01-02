@@ -44,7 +44,7 @@ class ReadinessTest {
         assertEquals(Security.PASSWORD, of("[WPA2-PSK-CCMP][RSN-PSK+SAE-CCMP][ESS]"))
         assertEquals(Security.PASSWORD_WPA3, of("[RSN-SAE-CCMP][ESS]"))
         assertEquals(Security.COMPANY, of("[WPA2-EAP/SHA1-CCMP][ESS]"))
-        assertEquals(Security.OPEN, of("[ESS]")); assertEquals(Security.OPEN, of("[RSN-OWE-CCMP][ESS]"))
+        assertEquals(Security.OPEN, of("[ESS]")); assertEquals(Security.OPEN_ENCRYPTED, of("[RSN-OWE-CCMP][ESS]")); assertEquals(Security.OPEN, of("[OWE_TRANSITION-CCMP][ESS]"))
         assertEquals(Security.OLD, of("[WEP][ESS]"))
     }
 }

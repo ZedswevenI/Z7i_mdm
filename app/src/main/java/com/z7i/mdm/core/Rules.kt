@@ -81,7 +81,7 @@ data class Rules(
 
         // Without SYSTEM_INFO the tablet's own bar stays empty, also when it is pulled down.
         // Without KEYGUARD its swipe screen with widgets stays away; the home screen has its own
-        private const val CLASS_FEATURES = DevicePolicyManager.LOCK_TASK_FEATURE_HOME or DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS
+        private const val CLASS_FEATURES = DevicePolicyManager.LOCK_TASK_FEATURE_HOME
 
         fun of(decision: Decision, policy: Policy?): Rules {
             val room = policy?.classroom

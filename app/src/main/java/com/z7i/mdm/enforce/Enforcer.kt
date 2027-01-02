@@ -142,6 +142,11 @@ class Enforcer(private val context: Context, /** Leaves USB open for the compute
         val own = ComponentName(context, com.z7i.mdm.ui.Keyboard::class.java).flattenToShortString()
         fun current() = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
         if (!limited) return apps.hideKeyboards(false)
+        // Normally Android switches it on by itself, but not always at once. Needs the permission from the setup by cable
+        runCatching {
+            val on = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_INPUT_METHODS).orEmpty()
+            if (on.split(':').none { it.substringBefore(';') == own }) Settings.Secure.putString(context.contentResolver, Settings.Secure.ENABLED_INPUT_METHODS, if (on.isEmpty()) own else "$on:$own")
+        }
         if (current() != own) dpm.setSecureSetting(admin, Settings.Secure.DEFAULT_INPUT_METHOD, own)
         return current() == own && apps.hideKeyboards(true) && current() == own
     }
@@ -311,6 +316,11 @@ class Enforcer(private val context: Context, /** Leaves USB open for the compute
 
     fun lockScreen() = dpm.lockNow()
     fun reboot() = dpm.reboot(admin)
+
+    /** Holding the power button opens no menu. Only after "Switch off" on the tablet's page, until the rules are applied again. */
+    fun allowPowerMenu(rules: Rules) {
+        if (isDeviceOwner && rules.kiosk && Build.VERSION.SDK_INT >= 28) dpm.setLockTaskFeatures(admin, features(rules) or DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS)
+    }
     fun clearData(packageName: String, done: (Boolean) -> Unit) {
         if (Build.VERSION.SDK_INT >= 28) dpm.clearApplicationUserData(admin, packageName, { it.run() }) { _, ok -> done(ok) } else done(false)
     }

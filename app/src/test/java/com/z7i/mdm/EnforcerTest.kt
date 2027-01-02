@@ -214,6 +214,14 @@ class EnforcerTest {
         assertFalse(dpm.isApplicationHidden(admin, "com.samsung.android.honeyboard"))
     }
 
+    @Test fun `the power button opens no menu until Switch off was pressed`() {
+        val menu = DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS
+        fun free() = dpm.getLockTaskFeatures(admin) and menu != 0
+        apply(Mode.CLASSROOM); assertFalse(free())
+        Enforcer(app).allowPowerMenu(com.z7i.mdm.core.Rules.of(com.z7i.mdm.core.Decision(Mode.UNASSIGNED), null)); assertTrue(free())
+        apply(Mode.CLASSROOM); assertFalse("closed again", free())
+    }
+
     @Test fun `the regular check reports back when it is done`() {
         FakeKeyStore.install()
         for (c in listOf(com.z7i.mdm.sync.Mdm::class.java, Store::class.java)) c.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)

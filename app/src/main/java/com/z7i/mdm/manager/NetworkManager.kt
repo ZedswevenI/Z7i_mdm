@@ -11,7 +11,7 @@ import android.net.wifi.WifiEnterpriseConfig
 import android.net.wifi.WifiManager
 import android.os.Build
 
-enum class Security { OPEN, PASSWORD, PASSWORD_WPA3, COMPANY, OLD }
+enum class Security { OPEN, /** Without a password, but encrypted ("Enhanced Open"). */ OPEN_ENCRYPTED, PASSWORD, PASSWORD_WPA3, COMPANY, OLD }
 
 data class WifiNetwork(val name: String, val level: Int, val security: Security, val connected: Boolean, val saved: Boolean)
 
@@ -65,6 +65,7 @@ class NetworkManager(context: Context) {
             hiddenSSID = hidden
             when (security) {
                 Security.OPEN -> allowedKeyManagement.set(WifiConfiguration.KeyMgmt.NONE)
+                Security.OPEN_ENCRYPTED -> { if (Build.VERSION.SDK_INT < 30) return -1; setSecurityParams(WifiConfiguration.SECURITY_TYPE_OWE) }
                 Security.PASSWORD -> preSharedKey = quoted(password)
                 Security.PASSWORD_WPA3 -> { if (Build.VERSION.SDK_INT >= 30) setSecurityParams(WifiConfiguration.SECURITY_TYPE_SAE); preSharedKey = quoted(password) }
                 Security.COMPANY -> {
@@ -100,9 +101,14 @@ class NetworkManager(context: Context) {
             "PSK" in text -> Security.PASSWORD
             "SAE" in text -> Security.PASSWORD_WPA3
             "WEP" in text -> Security.OLD
+            // In transition such a network also has an ordinary open half, which every tablet can join
+            "OWE" in text && "OWE_TRANSITION" !in text -> Security.OPEN_ENCRYPTED
             else -> Security.OPEN
         }
     }
 }
+
+/** No password is asked. */
+val Security.isFree get() = this == Security.OPEN || this == Security.OPEN_ENCRYPTED
 
 enum class Internet { WORKS, SIGN_IN, NONE }

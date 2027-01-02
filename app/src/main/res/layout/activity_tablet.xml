@@ -4,6 +4,10 @@
     <ScrollView android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_horizontal" android:orientation="vertical" android:paddingHorizontal="@dimen/gutter" android:paddingBottom="32dp">
             <LinearLayout android:id="@+id/status" android:layout_width="@dimen/reading_width" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:background="@drawable/surface" android:orientation="vertical" android:paddingVertical="8dp" />
+            <LinearLayout android:id="@+id/power" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:orientation="horizontal">
+                <com.google.android.material.button.MaterialButton android:id="@+id/restart" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="wrap_content" android:layout_height="56dp" android:layout_marginEnd="12dp" android:text="@string/restart" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/switchOff" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="wrap_content" android:layout_height="56dp" android:text="@string/switch_off" />
+            </LinearLayout>
             <!-- For staff only, after their code -->
             <TextView android:id="@+id/controlsTitle" style="@style/Text.Label" android:layout_width="@dimen/reading_width" android:layout_height="wrap_content" android:layout_marginTop="28dp" android:layout_marginBottom="8dp" android:text="@string/protection" android:accessibilityHeading="true" android:visibility="gone" />
             <LinearLayout android:id="@+id/controls" android:visibility="gone" android:layout_width="@dimen/reading_width" android:layout_height="wrap_content" android:background="@drawable/surface" android:orientation="vertical" android:paddingVertical="8dp" />

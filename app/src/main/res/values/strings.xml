@@ -85,6 +85,11 @@
     <string name="tablet_student">Assigned to</string>
     <string name="tablet_nobody">Nobody</string>
     <string name="tablet_version">Z7i MDM version</string>
+    <string name="restart">Restart</string>
+    <string name="restart_ask">Restart this tablet?</string>
+    <string name="switch_off">Switch off</string>
+    <string name="switch_off_ask">Switch this tablet off?</string>
+    <string name="switch_off_hold">Now hold the power button and choose “Power off”. If nothing appears, press the power button and volume down together for a moment.</string>
     <string name="tablet_id">Tablet ID</string>
     <string name="brightness">Brightness</string>
     <string name="protection">Protection</string>

@@ -26,6 +26,7 @@ import com.z7i.mdm.exam.Check
 import com.z7i.mdm.exam.Readiness
 import com.z7i.mdm.manager.AppInstallerManager
 import com.z7i.mdm.receiver.WatchdogReceiver
+import com.z7i.mdm.service.MdmAccessibilityService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -407,6 +408,31 @@ class Mdm private constructor(private val context: Context) {
         main.post { done(result) }
     }
 
+    fun restartTablet() = worker.execute { if (decide().mode != Mode.EXAM) guarded { enforcer.reboot() } }
+
+    /**
+     * Android lets no app switch a tablet off, only open the menu for it. The menu is free for some seconds.
+     * [answer] gets false when it did not open by itself and the button has to be held.
+     */
+    fun openPowerMenu(answer: (Boolean) -> Unit) = worker.execute {
+        if (decide().mode == Mode.EXAM) return@execute
+        guarded { enforcer.allowPowerMenu(Rules.of(decide(), store.policy)) }
+        // Our accessibility service can open it. Only the setup by cable allows switching that on
+        val service = android.content.ComponentName(context, MdmAccessibilityService::class.java).flattenToString()
+        fun service(on: Boolean) = runCatching {
+            android.provider.Settings.Secure.putString(context.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, if (on) service else "")
+            android.provider.Settings.Secure.putString(context.contentResolver, android.provider.Settings.Secure.ACCESSIBILITY_ENABLED, if (on) "1" else "0")
+        }.isSuccess
+        val switchedOn = MdmAccessibilityService.instance == null && service(true)
+        fun open(left: Int) {
+            val running = MdmAccessibilityService.instance
+            if (running == null && switchedOn && left > 0) { main.postDelayed({ open(left - 1) }, 200); return }
+            answer(running?.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_POWER_DIALOG) == true)
+        }
+        main.post { open(15) }
+        main.postDelayed({ if (switchedOn) service(false); reconcile() }, POWER_MENU_MS)
+    }
+
     fun endMaintenance() = worker.execute { store.maintenance = -1 to 0L; guarded { applyNow() } }
 
     // ── Server ──────────────────────────────────────────────────────────────
@@ -579,6 +605,7 @@ class Mdm private constructor(private val context: Context) {
     private fun guarded(work: () -> Unit) = try { work() } catch (e: Exception) { Log.e(TAG, "Applying rules failed", e) }
 
     companion object {
+        private const val POWER_MENU_MS = 15_000L
         private const val CHECK_AGAIN_MS = 15 * 60_000L
         private const val TAG = "Mdm"
         private const val FRESH_MS = 24 * 3_600_000L

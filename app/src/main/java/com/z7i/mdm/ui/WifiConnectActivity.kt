@@ -31,6 +31,10 @@ import com.z7i.mdm.manager.Internet
 import com.z7i.mdm.manager.NetworkManager
 import com.z7i.mdm.manager.Security
 import com.z7i.mdm.manager.WifiNetwork
+import com.z7i.mdm.manager.isFree
+
+/** Android allows four searches in two minutes. */
+private const val SEARCH_MS = 35_000L
 
 class WifiConnectActivity : AppCompatActivity() {
     private lateinit var views: ActivityWifiConnectBinding
@@ -72,6 +76,7 @@ class WifiConnectActivity : AppCompatActivity() {
         getSystemService(ConnectivityManager::class.java).registerNetworkCallback(request, changes)
         runCatching { wifi.ensureOn() }
         search()
+        handler.postDelayed(searchAgain, SEARCH_MS)
     }
 
     override fun onStop() {
@@ -79,6 +84,15 @@ class WifiConnectActivity : AppCompatActivity() {
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(changes)
         handler.removeCallbacksAndMessages(null)
         super.onStop()
+    }
+
+    /** A hotspot that was switched on a moment ago appears without closing this screen. */
+    private val searchAgain = object : Runnable {
+        override fun run() {
+            if (attempt == null) runCatching { wifi.scan() }
+            refresh()
+            handler.postDelayed(this, SEARCH_MS)
+        }
     }
 
     private fun search() {
@@ -116,7 +130,7 @@ class WifiConnectActivity : AppCompatActivity() {
         when {
             n.connected -> refresh()
             n.saved -> connect(n.name) { if (wifi.join(n.name)) null else -1 }
-            n.security == Security.OPEN -> connect(n.name) { wifi.add(n.name, Security.OPEN, "") }
+            n.security.isFree -> connect(n.name) { wifi.add(n.name, n.security, "") }
             n.security == Security.OLD -> message(getString(R.string.wifi_old))
             n.security == Security.COMPANY && Build.VERSION.SDK_INT < 33 -> message(getString(R.string.wifi_company_unsupported))
             else -> ask(n)
@@ -182,12 +196,12 @@ class WifiConnectActivity : AppCompatActivity() {
             h.views.name.text = n.name
             h.views.icon.alpha = listOf(0.4f, 0.6f, 0.8f, 1f)[n.level.coerceIn(0, 3)]
             h.views.icon.imageTintList = getColorStateList(if (n.connected) R.color.accent else R.color.ink)
-            h.views.secured.isVisible = n.security != Security.OPEN
+            h.views.secured.isVisible = !n.security.isFree
             h.views.detail.setText(
                 when {
                     n.connected -> R.string.wifi_connected
                     n.saved -> R.string.wifi_saved
-                    n.security == Security.OPEN -> R.string.wifi_public
+                    n.security.isFree -> R.string.wifi_public
                     n.security == Security.COMPANY -> R.string.wifi_company
                     n.security == Security.OLD -> R.string.wifi_old
                     else -> R.string.wifi_secured

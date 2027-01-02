@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.text.InputFilter
 import android.text.InputType
-import android.view.WindowManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.z7i.mdm.R
 import com.z7i.mdm.databinding.DialogCodeBinding
@@ -19,7 +18,7 @@ fun Activity.askStudent() {
     views.code.filters = arrayOf(InputFilter.LengthFilter(20), InputFilter { typed, from, to, _, _, _ -> typed.subSequence(from, to).filter(Char::isDigit) })
     val dialog = MaterialAlertDialogBuilder(this).setTitle(R.string.student_enter).setView(views.root)
         .setPositiveButton(R.string.continue_, null).setNegativeButton(R.string.cancel, null).create()
-    dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+    views.useNumberPad(dialog)
 
     fun ask(number: String, confirm: Boolean, answered: (Pair<String, String>) -> Unit) {
         val button = dialog.getButton(AlertDialog.BUTTON_POSITIVE)

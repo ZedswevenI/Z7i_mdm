@@ -7,6 +7,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.z7i.mdm.BuildConfig
 import com.z7i.mdm.R
 import com.z7i.mdm.core.ControlResult.Status
@@ -31,6 +32,14 @@ class TabletActivity : AppCompatActivity() {
         findViewById<android.view.View>(R.id.back).setOnClickListener { finish() }
         findViewById<android.view.View>(R.id.action).setOnClickListener { mdm.sync() }
         views.staff.setOnClickListener { askStaffCode("maintenance", R.string.staff_access) { finish() } }
+        views.restart.setOnClickListener {
+            MaterialAlertDialogBuilder(this).setTitle(R.string.restart_ask).setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.restart) { _, _ -> mdm.restartTablet() }.show()
+        }
+        views.switchOff.setOnClickListener {
+            MaterialAlertDialogBuilder(this).setTitle(R.string.switch_off_ask).setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.switch_off) { _, _ ->
+                mdm.openPowerMenu { opened -> if (!opened && !isDestroyed) MaterialAlertDialogBuilder(this).setTitle(R.string.switch_off).setMessage(R.string.switch_off_hold).setPositiveButton(android.R.string.ok, null).show() }
+            }.show()
+        }
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { mdm.state.collect(::show) } }
     }
 
@@ -45,6 +54,7 @@ class TabletActivity : AppCompatActivity() {
         views.status.addRow(R.drawable.ic_exam, R.color.ink_soft, getString(R.string.tablet_student), value = state.policy?.student?.name ?: getString(R.string.tablet_nobody))
         views.status.addRow(R.drawable.ic_tablet, R.color.ink_soft, getString(R.string.tablet_id), value = Store.get(this).deviceId?.take(8) ?: "—")
         views.status.addRow(R.drawable.ic_shield, R.color.ink_soft, getString(R.string.tablet_version), value = BuildConfig.VERSION_NAME)
+        views.power.isVisible = state.decision.mode != Mode.EXAM
         val staff = state.decision.mode == Mode.MAINTENANCE
         // A student can do nothing about an app that was not installed. Staff see it here and in the dashboard
         for ((name, problem) in state.installs.filterValues { it == null || staff }) {

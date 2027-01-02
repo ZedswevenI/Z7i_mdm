@@ -1,7 +1,6 @@
 package com.z7i.mdm.ui
 
 import android.app.Activity
-import android.view.WindowManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.z7i.mdm.R
 import com.z7i.mdm.databinding.DialogCodeBinding
@@ -12,7 +11,7 @@ fun Activity.askStaffCode(purpose: String, title: Int, accepted: () -> Unit = {}
     val views = DialogCodeBinding.inflate(layoutInflater)
     val dialog = MaterialAlertDialogBuilder(this).setTitle(title).setView(views.root)
         .setPositiveButton(R.string.continue_, null).setNegativeButton(R.string.cancel, null).create()
-    dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+    views.useNumberPad(dialog)
     fun submit() {
         val button = dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
         button.isEnabled = false

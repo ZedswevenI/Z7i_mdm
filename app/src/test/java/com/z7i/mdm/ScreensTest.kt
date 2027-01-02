@@ -189,6 +189,22 @@ abstract class Screens(private val sizes: Map<String, String>) {
         Mdm::class.java.getDeclaredMethod("install").apply { isAccessible = true }.invoke(mdm)
         assertTrue(mdm.state.value.installs.isEmpty())
     }
+    /** Right after the setup there may be no keyboard yet. */
+    @Test fun numberPad() {
+        state(Mode.UNASSIGNED, null)
+        Robolectric.buildActivity(LauncherActivity::class.java).use { c ->
+            c.setup(); c.get().findViewById<View>(R.id.stageMain).performClick(); shadowOf(Looper.getMainLooper()).idle()
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+            val code = dialog.findViewById<android.widget.EditText>(R.id.code)!!
+            val found = arrayListOf<android.widget.Button>()
+            fun walk(v: View) { if (v is android.widget.Button) found += v; if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i)) }
+            walk(dialog.findViewById(R.id.pad)!!)
+            fun press(t: String) = found.single { it.text.toString() == t }.performClick()
+            "2601019".forEach { press(it.toString()) }; press("⌫")
+            assertEquals("260101", code.text.toString())
+            assertFalse("no keyboard is needed", code.showSoftInputOnFocus)
+        }
+    }
     @Test fun messageFromStaff() {
         state(Mode.CLASSROOM); val mdm = Mdm.get(app)
         Robolectric.buildActivity(LauncherActivity::class.java).use { c ->
