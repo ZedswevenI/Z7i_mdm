@@ -1,12 +1,14 @@
 package com.z7i.mdm.ui
 
 import android.annotation.SuppressLint
+import android.os.BatteryManager
 import android.text.format.DateFormat
 import android.view.MotionEvent
 import android.view.animation.PathInterpolator
 import androidx.core.view.isVisible
 import com.z7i.mdm.R
 import com.z7i.mdm.core.Student
+import com.z7i.mdm.core.isPluggedIn
 import com.z7i.mdm.databinding.SwipeBinding
 import java.util.Date
 import java.util.Locale
@@ -58,6 +60,11 @@ class SwipeScreen(private val views: SwipeBinding, private val swiped: () -> Uni
         // Only the digits, so that they can be large
         views.swipeClock.text = DateFormat.format(if (DateFormat.is24HourFormat(c)) "HH:mm" else "h:mm", Date(now))
         views.swipeDate.text = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"), Date(now))
+        val level = c.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
+        val charging = c.isPluggedIn()
+        views.swipeBattery.text = c.getString(if (charging) R.string.battery_charging else R.string.battery, level)
+        views.swipeBattery.contentDescription = c.getString(if (charging) R.string.battery_charging else R.string.battery_spoken, level)
+        views.swipeBattery.setCompoundDrawablesRelativeWithIntrinsicBounds(if (charging) R.drawable.ic_charging else R.drawable.ic_battery, 0, 0, 0)
         if (isShown) return
         reset()
         views.root.isVisible = true

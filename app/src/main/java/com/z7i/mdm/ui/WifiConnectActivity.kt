@@ -76,7 +76,7 @@ class WifiConnectActivity : AppCompatActivity() {
         getSystemService(ConnectivityManager::class.java).registerNetworkCallback(request, changes)
         runCatching { wifi.ensureOn() }
         search()
-        handler.postDelayed(searchAgain, SEARCH_MS)
+        handler.postDelayed(searchAgain, 10_000)
     }
 
     override fun onStop() {
@@ -129,7 +129,7 @@ class WifiConnectActivity : AppCompatActivity() {
     private fun tapped(n: WifiNetwork) {
         when {
             n.connected -> refresh()
-            n.saved -> connect(n.name) { if (wifi.join(n.name)) null else -1 }
+            n.saved -> connect(n.name) { if (wifi.join(n.name, n.security.isFree)) null else -1 }
             n.security.isFree -> connect(n.name) { wifi.add(n.name, n.security, "") }
             n.security == Security.OLD -> message(getString(R.string.wifi_old))
             n.security == Security.COMPANY && Build.VERSION.SDK_INT < 33 -> message(getString(R.string.wifi_company_unsupported))

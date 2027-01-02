@@ -30,15 +30,21 @@ class NetworkManager(context: Context) {
 
     fun networks(): List<WifiNetwork> {
         val current = currentName()
-        val saved = savedNames()
-        return wifi.scanResults.filter { !it.SSID.isNullOrBlank() }.groupBy { it.SSID }.map { (name, found) ->
+        val here = wifi.connectionInfo?.bssid
+        val saved = saved()
+        // An open network can have the same name as one with a password. Both are shown
+        val groups = wifi.scanResults.filter { !it.SSID.isNullOrBlank() }.groupBy { it.SSID to securityOf(it).isFree }
+        return groups.map { (key, found) ->
+            val (name, free) = key
             val best = found.maxBy { it.level }
-            WifiNetwork(name, WifiManager.calculateSignalLevel(best.level, 4), securityOf(best), name == current, name in saved)
+            val connected = name == current && ((name to !free) !in groups || found.any { it.BSSID == here })
+            WifiNetwork(name, WifiManager.calculateSignalLevel(best.level, 4), securityOf(best), connected, key in saved)
         }.sortedWith(compareByDescending<WifiNetwork> { it.connected }.thenByDescending { it.saved }.thenByDescending { it.level })
     }
 
     fun currentName(): String? = wifi.connectionInfo?.ssid?.trim('"')?.takeIf { it.isNotEmpty() && it != WifiManager.UNKNOWN_SSID && wifi.connectionInfo.networkId != -1 }
-    private fun savedNames(): Set<String> = runCatching { wifi.configuredNetworks.orEmpty().map { it.SSID.trim('"') }.toSet() }.getOrDefault(emptySet())
+    private fun saved(): Set<Pair<String, Boolean>> = runCatching { wifi.configuredNetworks.orEmpty().map { it.SSID.trim('"') to isFree(it) }.toSet() }.getOrDefault(emptySet())
+    private fun isFree(c: WifiConfiguration) = (c.allowedKeyManagement[WifiConfiguration.KeyMgmt.NONE] && c.wepKeys.orEmpty().all { it == null }) || c.allowedKeyManagement[WifiConfiguration.KeyMgmt.OWE]
 
     /** Null while the network is not there, otherwise what Android found out about its internet. */
     fun internet(): Internet? {
@@ -53,8 +59,8 @@ class NetworkManager(context: Context) {
     fun wifiNetwork(): Network? = connectivity.allNetworks.firstOrNull { connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
 
     /** Joins a saved network. */
-    fun join(name: String): Boolean {
-        val id = wifi.configuredNetworks.orEmpty().firstOrNull { it.SSID == "\"$name\"" }?.networkId ?: return false
+    fun join(name: String, free: Boolean): Boolean {
+        val id = wifi.configuredNetworks.orEmpty().firstOrNull { it.SSID == "\"$name\"" && isFree(it) == free }?.networkId ?: return false
         return wifi.enableNetwork(id, true)
     }
 

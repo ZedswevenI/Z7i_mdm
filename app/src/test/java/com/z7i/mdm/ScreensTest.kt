@@ -253,6 +253,7 @@ abstract class Screens(private val sizes: Map<String, String>) {
             assertTrue(it.findViewById<View>(R.id.swipe).isVisible)
             assertEquals("Asha Raman", it.findViewById<TextView>(R.id.swipeName).text.toString())
             assertTrue(it.findViewById<TextView>(R.id.swipeNumber).text.endsWith("E-1042"))
+            assertTrue(it.findViewById<TextView>(R.id.swipeBattery).text.contains("%"))
             assertEquals("JEE Main 2027 - Batch A", it.findViewById<TextView>(R.id.swipeBatch).text.toString())
             assertTrue(it.findViewById<View>(R.id.swipeBatch).isVisible)
         }; done()
@@ -291,7 +292,10 @@ abstract class Screens(private val sizes: Map<String, String>) {
         state(Mode.CLASSROOM)
         val wifi = shadowOf(app.getSystemService(android.net.wifi.WifiManager::class.java))
         fun result(name: String, caps: String, level: Int) = org.robolectric.shadows.ShadowScanResult.newInstance(name, "02:00:00:00:00:0${name.length % 10}", caps, level, 2400)
-        wifi.setScanResults(listOf(result("Home", "[WPA2-PSK-CCMP][ESS]", -45), result("Library Free Wi-Fi", "[ESS]", -60), result("Greenfield School", "[RSN-SAE-CCMP][ESS]", -55), result("Office", "[WPA2-EAP-CCMP][ESS]", -75)))
+        wifi.setScanResults(listOf(result("Home", "[WPA2-PSK-CCMP][ESS]", -45), result("Library Free Wi-Fi", "[ESS]", -60), result("Greenfield School", "[RSN-SAE-CCMP][ESS]", -55), result("Office", "[WPA2-EAP-CCMP][ESS]", -75), result("Home", "[ESS]", -80)))
+        val shown = com.z7i.mdm.manager.NetworkManager(app).networks()
+        assertEquals("the open one with the same name too", 5, shown.size)
+        assertEquals(setOf("Home", "Library Free Wi-Fi"), shown.filter { it.security == com.z7i.mdm.manager.Security.OPEN }.map { it.name }.toSet())
         draw("wifi", WifiConnectActivity::class.java); done()
     }
 }
